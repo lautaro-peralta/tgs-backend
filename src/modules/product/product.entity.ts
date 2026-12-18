@@ -14,6 +14,7 @@ import {
 // ============================================================================
 import { BaseObjectEntity } from '../../shared/base.object.entity.js';
 import { Distributor } from '../distributor/distributor.entity.js';
+import { DistributorProduct } from './distributor-product.entity.js';
 import { Detail } from '../sale/detail.entity.js';
 
 // ============================================================================
@@ -98,6 +99,10 @@ export class Product extends BaseObjectEntity {
   @ManyToMany({ entity: () => Distributor, mappedBy: (d) => d.products })
   distributors = new Collection<Distributor>(this);
 
+  /** The same distributors, with the price each one charges. */
+  @OneToMany({ entity: () => DistributorProduct, mappedBy: 'product' })
+  offers = new Collection<DistributorProduct>(this);
+
   /**
    * Collection of sale details associated with this product.
    * This defines a one-to-many relationship with the Detail entity.
@@ -160,6 +165,9 @@ export class Product extends BaseObjectEntity {
         ? this.distributors.getItems().map(d => ({
             dni: d.dni,
             name: d.name,
+            price: this.offers.isInitialized()
+              ? this.offers.getItems().find((o) => o.distributor === d)?.price ?? this.price
+              : undefined,
             zone: d.zone ? {
               id: d.zone.id,
               name: d.zone.name,

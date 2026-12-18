@@ -15,6 +15,7 @@ import {
 // ============================================================================
 import { Sale } from '../sale/sale.entity.js';
 import { Product } from '../product/product.entity.js';
+import { DistributorProduct } from '../product/distributor-product.entity.js';
 import { BasePersonEntity } from '../../shared/base.person.entity.js';
 import { Zone } from '../zone/zone.entity.js';
 // ============================================================================
@@ -59,7 +60,7 @@ export class Distributor extends BasePersonEntity {
    *
    * @type {Collection<Product>}
    */
-  @ManyToMany({ entity: () => Product, owner: true })
+  @ManyToMany({ entity: () => Product, owner: true, pivotEntity: () => DistributorProduct })
   products = new Collection<Product>(this);
 
   // ──────────────────────────────────────────────────────────────────────────

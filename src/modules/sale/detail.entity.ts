@@ -83,7 +83,8 @@ export class Detail extends BaseObjectEntity {
       product: {
         id: this.product.id,
         name: this.product.description,
-        unitPrice: this.product.price,
+        // What was charged, not today's price of the product
+        unitPrice: Math.round((this.subtotal / this.quantity) * 100) / 100,
       },
       quantity: this.quantity,
       subtotal: this.subtotal,

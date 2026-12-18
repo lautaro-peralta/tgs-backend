@@ -164,6 +164,61 @@ describe('products', () => {
   });
 });
 
+describe('price per distributor', () => {
+  // John Shelby and Charlie Strong both sell the Irish Whiskey (45).
+  const JOHN = '45678901';
+  const CHARLIE = '33333333';
+  const setPrice = (price, { dni = JOHN, as = admin, id = 1 } = {}) =>
+    call(`/api/products/${id}/distributors/${dni}/price`, { method: 'PUT', as, body: { price } });
+  const pricesOf = (product) => Object.fromEntries(product.distributors.map((d) => [d.dni, d.price]));
+  const listed = async () => (await call('/api/products?limit=100', { as: admin })).body.data.find((p) => p.id === 1);
+
+  test('changing one leaves the others, and the product, as they were', async () => {
+    const res = await setPrice(52.5);
+    assert.equal(res.status, 200);
+    for (const product of [res.body.data, await listed()]) {
+      assert.equal(product.price, 45);
+      assert.deepEqual(pricesOf(product), { [JOHN]: 52.5, [CHARLIE]: 45 });
+    }
+  });
+
+  test('a sale charges the price of its distributor, and keeps it', async () => {
+    const john = await buy([{ productId: 1, quantity: 2 }], JOHN);
+    const charlie = await buy([{ productId: 1, quantity: 2 }], CHARLIE);
+    assert.equal(john.body.data.amount, 105);
+    assert.equal(charlie.body.data.amount, 90);
+
+    await setPrice(60);
+    const sale = await call(`/api/sales/${john.body.data.id}`, { as: admin });
+    assert.equal(sale.body.data.details[0].product.unitPrice, 52.5);
+  });
+
+  test('null goes back to the price of the product', async () => {
+    assert.deepEqual(pricesOf((await setPrice(null)).body.data), { [JOHN]: 45, [CHARLIE]: 45 });
+  });
+
+  test('editing the products of a distributor keeps the prices already set', async () => {
+    await setPrice(52.5);
+    const res = await call(`/api/distributors/${JOHN}`, { method: 'PATCH', as: admin, body: { productsIds: [1, 2, 3] } });
+    assert.equal(res.status, 200);
+    assert.equal(pricesOf(await listed())[JOHN], 52.5);
+    await setPrice(null);
+  });
+
+  test('distributors can only change their own', async () => {
+    const michael = await login('michael.gray');
+    assert.equal((await setPrice(40, { dni: '56789012', as: michael, id: 8 })).status, 200);
+    assert.equal((await setPrice(40, { as: michael })).status, 403);
+    assert.equal((await setPrice(40, { as: client })).status, 403);
+  });
+
+  test('rejects a price that is not valid, or a product the distributor does not sell', async () => {
+    assert.equal((await setPrice(-1)).status, 400);
+    assert.equal((await call(`/api/products/1/distributors/${JOHN}/price`, { method: 'PUT', as: admin, body: {} })).status, 400);
+    assert.equal((await setPrice(40, { id: 5 })).status, 404);
+  });
+});
+
 describe('sales', () => {
   test('the summary adds up every sale', async () => {
     const res = await call('/api/sales/summary', { as: admin });

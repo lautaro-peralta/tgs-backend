@@ -9,6 +9,8 @@ owed to the authorities of each zone.
 It is one half of a university project; the [GarrSYS](https://github.com/lautaro-peralta/garrsys)
 repository has the live demo, the architecture and the team.
 
+The API runs on Render's free plan, and a cron job pings it so it doesn't go to sleep.
+
 **Stack:** Node 22 · TypeScript · Express 5 · MikroORM · PostgreSQL 16 · Zod · Redis (optional)
 
 ## Run it
@@ -63,6 +65,9 @@ Two decisions worth a look in [`sale.controller.ts`](src/modules/sale/sale.contr
 Databases created before December 2026 store money as integers. Run
 [`scripts/migrate-money-columns.sql`](scripts/migrate-money-columns.sql) once to
 keep the cents.
+
+[`scripts/add-distributor-price.sql`](scripts/add-distributor-price.sql) adds the price
+per distributor. Run it before deploying the code that uses it.
 
 ## Full documentation (in Spanish)
 

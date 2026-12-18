@@ -13,6 +13,7 @@ import { validateWithSchema } from '../../shared/middleware/validation.middlewar
 import {
   createProductSchema,
   updateProductSchema,
+  distributorPriceSchema,
 } from './product.schema.js';
 import { Role } from '../auth/user/user.entity.js';
 
@@ -191,6 +192,61 @@ productRouter.patch(
   rolesMiddleware([Role.ADMIN, Role.DISTRIBUTOR]),
   requireProductAccess,
   productController.updateProduct
+);
+
+/**
+ * @swagger
+ * /api/products/{id}/distributors/{dni}/price:
+ *   put:
+ *     tags: [Products]
+ *     summary: Set the price of a distributor
+ *     description: >
+ *       Changes what one distributor charges for a product; the rest keep their price.
+ *       Admins can change any of them, distributors only their own.
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Product ID
+ *       - in: path
+ *         name: dni
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: DNI of the distributor
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [price]
+ *             properties:
+ *               price:
+ *                 type: number
+ *                 nullable: true
+ *                 description: null goes back to the price of the product
+ *                 example: 52.50
+ *     responses:
+ *       200:
+ *         description: The product, with the price of each distributor
+ *       401:
+ *         description: Not authenticated
+ *       403:
+ *         description: Insufficient permissions, or the price of another distributor
+ *       404:
+ *         description: The distributor doesn't sell this product
+ */
+productRouter.put(
+  '/:id/distributors/:dni/price',
+  validateWithSchema({ body: distributorPriceSchema }),
+  authMiddleware,
+  rolesMiddleware([Role.ADMIN, Role.DISTRIBUTOR]),
+  productController.setDistributorPrice
 );
 
 /**

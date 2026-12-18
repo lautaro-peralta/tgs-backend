@@ -14,6 +14,7 @@ import { Client } from '../client/client.entity.js';
 import { Distributor } from '../distributor/distributor.entity.js';
 import { BasePersonEntity } from '../../shared/base.person.entity.js';
 import { Product } from '../product/product.entity.js';
+import { DistributorProduct } from '../product/distributor-product.entity.js';
 import { Detail } from './detail.entity.js';
 import { Authority } from '../authority/authority.entity.js';
 import { Bribe } from '../bribe/bribe.entity.js';
@@ -307,6 +308,12 @@ export class SaleController {
         let isIllegalProduct = false;
         let totalIllegalAmount = 0;
 
+        const offers = await txEm.find(DistributorProduct, {
+          distributor,
+          product: { $in: details.map((d: { productId: number }) => d.productId) },
+        });
+        const ownPrices = new Map(offers.map((o) => [o.product.id, o.price]));
+
         for (const detail of details) {
           // Acquire pessimistic write lock to prevent race conditions on stock decrement
           const product = await txEm.findOne(Product, { id: detail.productId }, { lockMode: LockMode.PESSIMISTIC_WRITE });
@@ -324,7 +331,7 @@ export class SaleController {
           const newDetail = txEm.create(Detail, {
             product,
             quantity: detail.quantity,
-            subtotal: product.price * detail.quantity,
+            subtotal: (ownPrices.get(product.id) ?? product.price) * detail.quantity,
             sale: newSale,
           });
 

@@ -103,3 +103,11 @@ export const createProductSchema = z.object({
  * All fields are optional for partial updates (PATCH).
  */
 export const updateProductSchema = createProductSchema.partial();
+
+/**
+ * Zod schema for the price a distributor charges for a product.
+ * `null` goes back to the price of the product.
+ */
+export const distributorPriceSchema = z.object({
+  price: moneySchema.nullable(),
+});
