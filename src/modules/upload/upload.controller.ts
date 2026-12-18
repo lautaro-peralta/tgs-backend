@@ -75,29 +75,21 @@ export class UploadController {
 
       const file = req.file;
 
-      // Note: File type and size validation is already handled by multer middleware
-      // but we keep this check for security in depth
-      if (!file.mimetype.startsWith('image/')) {
+      const bytes = file.buffer;
+      const jpeg = bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+      const png = bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      const webp = bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+      const allowedFile = (file.mimetype === 'image/jpeg' && jpeg)
+        || (file.mimetype === 'image/png' && png)
+        || (file.mimetype === 'image/webp' && webp);
+
+      if (!allowedFile) {
         return ResponseUtil.validationError(res, 'Invalid file type', [
-          { field: 'file', message: 'File must be an image' },
+          { field: 'file', message: 'Expected a JPEG, PNG or WebP image' },
         ]);
       }
 
-      // ──────────────────────────────────────────────────────────────────────
-      // Delete old image from UploadThing if exists
-      // ──────────────────────────────────────────────────────────────────────
-      if (product.imageKey) {
-        try {
-          await utapi.deleteFiles(product.imageKey);
-          console.log(`[Upload] Deleted old image: ${product.imageKey}`);
-        } catch (deleteError) {
-          // Log error but continue (old image might have been deleted manually)
-          console.warn(
-            `[Upload] Failed to delete old image: ${product.imageKey}`,
-            deleteError
-          );
-        }
-      }
+      const previousImageKey = product.imageKey;
 
       // ──────────────────────────────────────────────────────────────────────
       // Upload new image to UploadThing
@@ -124,7 +116,17 @@ export class UploadController {
       // ──────────────────────────────────────────────────────────────────────
       product.imageUrl = url;
       product.imageKey = key;
-      await em.flush();
+      try {
+        await em.flush();
+      } catch (error) {
+        await utapi.deleteFiles(key).catch(() => undefined);
+        throw error;
+      }
+      if (previousImageKey) {
+        await utapi.deleteFiles(previousImageKey).catch(error => {
+          console.warn('[Upload] Could not remove the previous product image', error);
+        });
+      }
 
       console.log(`[Upload] Image uploaded for product ${productId}:`, {
         url,

@@ -1,3 +1,4 @@
+import { requireProductAccess } from './product-access.middleware.js';
 // ============================================================================
 // IMPORTS - Dependencies
 // ============================================================================
@@ -36,7 +37,11 @@ const productController = new ProductController();
  *       200:
  *         description: List of products retrieved successfully
  */
-productRouter.get('/', productController.getAllProducts);
+productRouter.get(
+  '/',
+  (req, res, next) => req.cookies?.access_token ? authMiddleware(req, res, next) : next(),
+  productController.getAllProducts,
+);
 
 /**
  * @swagger
@@ -184,6 +189,7 @@ productRouter.patch(
   validateWithSchema({ body: updateProductSchema }),
   authMiddleware,
   rolesMiddleware([Role.ADMIN, Role.DISTRIBUTOR]),
+  requireProductAccess,
   productController.updateProduct
 );
 
@@ -217,5 +223,6 @@ productRouter.delete(
   '/:id',
   authMiddleware,
   rolesMiddleware([Role.ADMIN, Role.DISTRIBUTOR]),
+  requireProductAccess,
   productController.deleteProduct
 );

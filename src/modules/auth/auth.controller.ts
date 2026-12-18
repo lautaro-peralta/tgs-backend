@@ -1,3 +1,4 @@
+import { LockMode } from '@mikro-orm/core';
 // ============================================================================
 // IMPORTS - Dependencies
 // ============================================================================
@@ -277,7 +278,7 @@ export class AuthController {
         ]
       }, { populate: ['person'] }); // toDTO() reports the personal data
 
-      if (!user || !(await argon2.verify(user.password, password))) {
+      if (!user?.isActive || !(await argon2.verify(user.password, password))) {
         return ResponseUtil.unauthorized(res, 'Invalid credentials');
       }
 
@@ -314,7 +315,7 @@ export class AuthController {
       // Generate JWT access token (short-lived)
       // ────────────────────────────────────────────────────────────────────
       const accessToken = jwt.sign(
-        { id: user.id, roles: user.roles },
+        { id: user.id },
         env.JWT_SECRET,
         { expiresIn: '15m' } // 15 minutes
       );
@@ -463,55 +464,47 @@ export class AuthController {
       // ────────────────────────────────────────────────────────────────────
       const hashedToken = crypto.createHash('sha256').update(refreshTokenString).digest('hex');
       
-      const validToken = await em.findOne(
-        RefreshToken, 
-        { token: hashedToken }, 
-        { populate: ['user'] }
-      );
+      const session = await em.transactional(async tx => {
+        const validToken = await tx.findOne(RefreshToken, { token: hashedToken }, {
+          lockMode: LockMode.PESSIMISTIC_WRITE,
+        });
+        if (!validToken?.isActive()) return null;
 
-      if (!validToken || !validToken.isActive()) {
+        const user = await tx.findOne(User, { id: validToken.user.id, isActive: true }, {
+          populate: ['person'],
+        });
+        if (!user || (env.EMAIL_VERIFICATION_REQUIRED && !user.emailVerified)) return null;
+
+        const accessToken = jwt.sign({ id: user.id }, env.JWT_SECRET, { expiresIn: '15m' });
+        const refreshToken = crypto.randomBytes(64).toString('hex');
+
+        validToken.revoke();
+        tx.persist(tx.create(RefreshToken, {
+          token: crypto.createHash('sha256').update(refreshToken).digest('hex'),
+          user,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          ipAddress: req.ip,
+          userAgent: req.get('User-Agent'),
+          createdAt: new Date(),
+          isRevoked: false,
+        }));
+
+        return { user: user.toDTO(), accessToken, refreshToken };
+      });
+
+      if (!session) {
         return ResponseUtil.unauthorized(res, 'Invalid or expired refresh token');
       }
 
-      // Access the user - with populate it's already loaded
-      const user = validToken.user as any;
-
-      // Generate new access token
-      const accessToken = jwt.sign(
-        { id: user.id, roles: user.roles },
-        env.JWT_SECRET,
-        { expiresIn: '15m' }
-      );
-
-      // Optional: Rotate refresh token for added security
-      const newRefreshTokenString = crypto.randomBytes(64).toString('hex');
-      const hashedNewRefreshToken = crypto.createHash('sha256').update(newRefreshTokenString).digest('hex');
-
-      // Revoke old token
-      validToken.revoke();
-
-      // Create new refresh token
-      const newRefreshToken = em.create(RefreshToken, {
-        token: hashedNewRefreshToken,
-        user: user as any,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        ipAddress: req.ip,
-        userAgent: req.get('User-Agent'),
-        createdAt: new Date(),
-        isRevoked: false,
-      });
-
-      await em.persistAndFlush(newRefreshToken);
-
       // Set new cookies
       res
-        .cookie('access_token', accessToken, {
+        .cookie('access_token', session.accessToken, {
           httpOnly: true,
           secure: process.env.NODE_ENV === 'production',
           sameSite: 'strict',
           maxAge: 1000 * 60 * 15, // 15 minutes
         })
-        .cookie('refresh_token', newRefreshTokenString, {
+        .cookie('refresh_token', session.refreshToken, {
           httpOnly: true,
           secure: process.env.NODE_ENV === 'production',
           sameSite: 'strict',
@@ -520,7 +513,7 @@ export class AuthController {
         .json({
           success: true,
           message: 'Token refreshed successfully',
-          data: user.toDTO(),
+          data: session.user,
           meta: {
             timestamp: new Date().toISOString(),
             statusCode: 200,

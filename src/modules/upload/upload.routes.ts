@@ -1,3 +1,4 @@
+import { requireProductAccess } from '../product/product-access.middleware.js';
 // ============================================================================
 // IMPORTS - Dependencies
 // ============================================================================
@@ -30,13 +31,8 @@ const upload = multer({
     fileSize: 4 * 1024 * 1024, // 4MB
     files: 1, // Only one file per request
   },
-  fileFilter: (req, file, cb) => {
-    // Accept any image format
-    if (file.mimetype.startsWith('image/')) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only image files are allowed'));
-    }
+  fileFilter: (_req, file, callback) => {
+    callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype));
   },
 });
 
@@ -79,7 +75,7 @@ const uploadController = new UploadController();
  *               file:
  *                 type: string
  *                 format: binary
- *                 description: Image file (max 4MB, any image format)
+ *                 description: Image file (JPEG, PNG or WebP, up to 4 MB)
  *     responses:
  *       200:
  *         description: Image uploaded successfully
@@ -114,6 +110,7 @@ uploadRouter.post(
   '/:id/image',
   authMiddleware,
   rolesMiddleware([Role.DISTRIBUTOR]),
+  requireProductAccess,
   upload.single('file'),
   uploadController.uploadProductImage
 );
@@ -151,5 +148,6 @@ uploadRouter.delete(
   '/:id/image',
   authMiddleware,
   rolesMiddleware([Role.DISTRIBUTOR]),
+  requireProductAccess,
   uploadController.deleteProductImage
 );

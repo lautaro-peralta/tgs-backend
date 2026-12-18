@@ -50,7 +50,12 @@ const partnerController = new PartnerController();
  *       401:
  *         description: Not authenticated
  */
-partnerRouter.get('/search', partnerController.searchPartners);
+partnerRouter.get(
+  '/search',
+  authMiddleware,
+  rolesMiddleware([Role.ADMIN, Role.PARTNER]),
+  partnerController.searchPartners,
+);
 
 /**
  * @swagger
@@ -67,7 +72,12 @@ partnerRouter.get('/search', partnerController.searchPartners);
  *       401:
  *         description: Not authenticated
  */
-partnerRouter.get('/', partnerController.getAllPartners);
+partnerRouter.get(
+  '/',
+  authMiddleware,
+  rolesMiddleware([Role.ADMIN, Role.PARTNER]),
+  partnerController.getAllPartners,
+);
 
 /**
  * @swagger
@@ -94,7 +104,12 @@ partnerRouter.get('/', partnerController.getAllPartners);
  *       401:
  *         description: Not authenticated
  */
-partnerRouter.get('/:dni', partnerController.getPartnerByDni);
+partnerRouter.get(
+  '/:dni',
+  authMiddleware,
+  rolesMiddleware([Role.ADMIN, Role.PARTNER]),
+  partnerController.getPartnerByDni,
+);
 
 /**
  * @swagger

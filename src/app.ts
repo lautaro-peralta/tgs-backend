@@ -59,10 +59,12 @@ import { schedulerService } from './shared/services/scheduler.service.js';
 
 // Import security middleware
 import {
-  securityMiddleware,
-  secureCors,
+  securityHeaders,
+  allowedOrigins,
+  validateWriteOrigin,
   generalRateLimit,
   authRateLimit,
+  verificationRateLimit,
   sensitiveRateLimit
 } from './shared/middleware/security.middleware.js';
 
@@ -77,43 +79,39 @@ const app = express();
 
 
 
-// CORS configuration - Enhanced security
-const allowedOrigins = env.ALLOWED_ORIGINS.split(',').map(origin => origin.trim());
-
-app.use(cors({
-  origin: (origin, callback) => {
-    // Allow requests with no origin (like mobile apps, Postman, curl)
-    if (!origin) return callback(null, true);
-
-    // Check if origin is in allowed list
-    if (allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-
-    logger.warn(`CORS blocked for origin: ${origin}`);
-    callback(new Error('Not allowed by CORS'));
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'Cookie', 'X-Requested-With'],
-  exposedHeaders: ['Set-Cookie'],
-}));
-
-// Security headers and protection middleware
-app.use(securityMiddleware);
-
-// Rate limiting - Applied in order of restrictiveness (disabled in development)
-if (process.env.NODE_ENV === 'production') {
-  app.use('/api/auth', authRateLimit);           // Stricter limits for auth
-  app.use('/api/admin', sensitiveRateLimit);     // Sensitive operations
-  app.use(generalRateLimit);                     // General API rate limiting
-  logger.info('Rate limiting enabled (production mode)');
-} else {
-  logger.info('Rate limiting disabled (development mode)');
+app.disable('x-powered-by');
+if (env.ENABLE_SECURITY_HEADERS) {
+  app.use(securityHeaders);
 }
 
-// Body parsing (after security middleware for proper sanitization)
-app.use(express.json({ limit: '10mb' }));      // Limit payload size
+app.use(cors({
+  origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  maxAge: env.CORS_MAX_AGE,
+}));
+
+app.use(['/api', '/admin'], (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+
+app.use(['/api', '/admin'], validateWriteOrigin);
+
+if (env.NODE_ENV === 'production' && env.ENABLE_RATE_LIMITING) {
+  app.use('/api/auth/login', authRateLimit);
+  app.use([
+    '/api/auth/register',
+    '/api/email-verification/request',
+    '/api/email-verification/resend',
+    '/api/email-verification/resend-unverified',
+  ], verificationRateLimit);
+  app.use(['/api/admin', '/admin'], sensitiveRateLimit);
+  app.use(generalRateLimit);
+}
+
+app.use(express.json({ limit: '1mb' }));
 
 // Cookie parsing
 app.use(cookieParser());
@@ -152,12 +150,12 @@ app.use((req, res, next) => {
       {
         requestId: req.requestId,
         method: req.method,
-        url: req.url,
+        route: req.route ? req.baseUrl + req.route.path : undefined,
         status: res.statusCode,
         duration: `${duration}ms`,
         userAgent: req.get('User-Agent'),
       },
-      `${req.method} ${req.url} - ${res.statusCode} (${duration}ms)`
+      `${req.method} - ${res.statusCode} (${duration}ms)`
     );
   });
 
@@ -168,7 +166,7 @@ app.use((req, res, next) => {
         requestId: req.requestId,
         error: error.message,
       },
-      `Response error for ${req.method} ${req.url}`
+      `Response error for ${req.method}`
     );
   });
 

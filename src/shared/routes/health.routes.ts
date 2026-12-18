@@ -17,7 +17,12 @@ const healthController = new HealthController();
 healthRouter.get('/', healthController.basicHealth);
 
 // Detailed health check - Comprehensive system status
-healthRouter.get('/detailed', healthController.detailedHealth);
+healthRouter.get(
+  '/detailed',
+  authMiddleware,
+  rolesMiddleware([Role.ADMIN]),
+  healthController.detailedHealth,
+);
 
 // Kubernetes readiness probe
 healthRouter.get('/ready', healthController.readiness);

@@ -35,6 +35,64 @@ describe('authentication and roles', () => {
     assert.equal((await call('/api/sales', { as: admin })).status, 200);
   });
 
+  test('rejects writes from an origin outside the browser allowlist', async () => {
+    const res = await call('/api/auth/logout', {
+      method: 'POST',
+      as: admin,
+      headers: { Origin: 'https://unrelated.example' },
+    });
+    assert.equal(res.status, 403);
+  });
+
+  test('restricts diagnostics and verification status to authorized sessions', async () => {
+    assert.equal((await call('/health/detailed')).status, 401);
+    assert.equal((await call('/health/detailed', { as: client })).status, 403);
+    assert.equal((await call('/health/detailed', { as: admin })).status, 200);
+
+    const { rows } = await db.query("SELECT email FROM users WHERE username = 'thomas.shelby'");
+    const path = '/api/email-verification/status/' + encodeURIComponent(rows[0].email);
+    assert.equal((await call(path)).status, 401);
+    assert.equal((await call(path, { as: client })).status, 403);
+  });
+
+  test('only exposes private catalog and directory data to authorized users', async () => {
+    const publicCatalog = await call('/api/products');
+    assert.equal(publicCatalog.status, 200);
+    assert.ok(publicCatalog.body.data.every(product => !Object.hasOwn(product, 'distributors')));
+    const adminCatalog = await call('/api/products', { as: admin });
+    assert.ok(adminCatalog.body.data.some(product => product.distributors?.length));
+
+    for (const directory of ['/api/distributors', '/api/partners']) {
+      assert.equal((await call(directory)).status, 401);
+      assert.equal((await call(directory, { as: client })).status, 403);
+      assert.equal((await call(directory, { as: admin })).status, 200);
+    }
+
+    const distributor = await login('michael.gray');
+    const directory = await call('/api/distributors', { as: distributor });
+    assert.deepEqual(directory.body.data.map(entry => entry.dni), ['56789012']);
+  });
+
+  test('rotates a refresh token once when requests overlap', async () => {
+    const session = await login('thomas.shelby');
+    const responses = await Promise.all([
+      call('/api/auth/refresh', { method: 'POST', as: session }),
+      call('/api/auth/refresh', { method: 'POST', as: session }),
+    ]);
+    assert.deepEqual(responses.map(response => response.status).sort(), [200, 401]);
+  });
+
+  test('applies role changes to existing sessions', async () => {
+    const user = await login('michael.gray');
+    const { rows } = await db.query("SELECT roles FROM users WHERE username = 'michael.gray'");
+    await db.query("UPDATE users SET roles = ARRAY['USER'] WHERE username = 'michael.gray'");
+    try {
+      assert.equal((await call('/api/sales', { as: user })).status, 403);
+    } finally {
+      await db.query("UPDATE users SET roles = $1 WHERE username = 'michael.gray'", [rows[0].roles]);
+    }
+  });
+
   test('a distributor only sees their own sales', async () => {
     const distributor = await login('michael.gray');
     const res = await call('/api/sales?limit=100', { as: distributor });
@@ -58,6 +116,39 @@ describe('products', () => {
     const res = await call('/api/products/search?q=_rish');
     assert.equal(res.status, 200);
     assert.equal(res.body.meta.total, 0);
+  });
+
+  test('limits product updates to the assigned distributor or an admin', async () => {
+    const distributor = await login('michael.gray');
+    const { rows } = await db.query(
+      "SELECT dni FROM distributors WHERE dni <> '56789012' LIMIT 1",
+    );
+    const created = await call('/api/products', {
+      method: 'POST',
+      as: admin,
+      body: { description: 'Access check product', price: 20, stock: 1, isIllegal: false, distributorsIds: [rows[0].dni] },
+    });
+    assert.equal(created.status, 201);
+    const path = '/api/products/' + created.body.data.id;
+    assert.equal((await call(path, { method: 'PATCH', as: distributor, body: { price: 21 } })).status, 403);
+    assert.equal((await call(path, { method: 'PATCH', as: admin, body: { price: 21 } })).status, 200);
+
+    const own = await call('/api/products', {
+      method: 'POST',
+      as: distributor,
+      body: { description: 'Distributor catalog test', price: 10, stock: 1, isIllegal: false },
+    });
+    assert.equal(own.status, 201);
+    const ownPath = '/api/products/' + own.body.data.id;
+    assert.equal((await call(ownPath, { method: 'PATCH', as: distributor, body: { price: 11 } })).status, 200);
+  });
+
+  test('keeps historical sale details when a product is referenced', async () => {
+    const { rows } = await db.query('SELECT product_id FROM sale_details LIMIT 1');
+    const id = rows[0].product_id;
+    const response = await call('/api/products/' + id, { method: 'DELETE', as: admin });
+    assert.equal(response.status, 409);
+    assert.equal((await call('/api/products/' + id)).status, 200);
   });
 
   test('prices keep their cents', async () => {

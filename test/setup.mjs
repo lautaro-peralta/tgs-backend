@@ -66,12 +66,13 @@ export async function startApi() {
   });
 
   /** Calls the API; `as` is the cookie returned by `login`. */
-  const call = async (path, { method = 'GET', body, as } = {}) => {
+  const call = async (path, { method = 'GET', body, as, headers } = {}) => {
     const res = await fetch(base + path, {
       method,
       headers: {
         ...(body && { 'content-type': 'application/json' }),
         ...(as && { cookie: as }),
+        ...headers,
       },
       body: body && JSON.stringify(body),
     });

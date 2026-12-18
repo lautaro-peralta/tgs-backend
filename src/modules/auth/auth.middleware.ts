@@ -3,97 +3,45 @@
 // ============================================================================
 import { Request, Response, NextFunction } from 'express';
 import jwt, { JwtPayload } from 'jsonwebtoken';
-
-// ============================================================================
-// IMPORTS - Internal modules
-// ============================================================================
-import { Role } from './user/user.entity.js';
-import logger from '../../shared/utils/logger.js';
+import { Role, User } from './user/user.entity.js';
+import { orm } from '../../shared/db/orm.js';
 import { env } from '../../config/env.js';
 
-// ============================================================================
-// TYPE DEFINITIONS
-// ============================================================================
-
-/**
- * Extended JWT payload with user identification and roles
- */
-interface TokenPayload extends JwtPayload {
-  id: number;
-  roles: string[];
+declare global {
+  namespace Express {
+    interface Request {
+      user?: { id: string; roles: Role[] };
+    }
+  }
 }
 
-// ============================================================================
-// AUTHENTICATION MIDDLEWARE
-// ============================================================================
-
-/**
- * Middleware to verify JWT token from cookies and authenticate requests
- *
- * Process:
- * 1. Extracts access_token from HTTP-only cookies
- * 2. Verifies token signature and expiration
- * 3. Attaches user data (id, roles) to request object
- * 4. Passes control to next middleware
- *
- * Logs all authentication attempts for debugging and security auditing
- *
- * @param req - Express request (extended with user and cookies)
- * @param res - Express response
- * @param next - Express next function
- * @returns 401 if token missing/invalid, otherwise continues to next middleware
- *
- * @example
- * router.get('/profile', authMiddleware, getUserProfile);
- */
-export function authMiddleware(
-  req: Request & {
-    user?: { id: number; roles: string[] };
-    cookies?: Record<string, string>;
-  },
-  res: Response,
-  next: NextFunction
-) {
-  // ──────────────────────────────────────────────────────────────────────────
-  // Extract token from cookies
-  // ──────────────────────────────────────────────────────────────────────────
+export async function authMiddleware(req: Request, res: Response, next: NextFunction) {
   const token = req.cookies?.access_token;
-
-  // Security: Never log tokens - only log presence for debugging
-  logger.debug("🛡️ [authMiddleware] Checking for authentication token");
-
-  // ──────────────────────────────────────────────────────────────────────────
-  // Validate token presence
-  // ──────────────────────────────────────────────────────────────────────────
   if (!token) {
-    logger.warn('⚠️ [authMiddleware] Cookie \'access_token\' not found');
     return res.status(401).json({ message: 'Not authenticated' });
   }
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // Verify token and extract payload
-  // ──────────────────────────────────────────────────────────────────────────
+  let payload: string | JwtPayload;
   try {
-    const payload = jwt.verify(token, env.JWT_SECRET) as TokenPayload;
-
-    logger.debug('✅ [authMiddleware] Token validated successfully');
-
-    // ────────────────────────────────────────────────────────────────────────
-    // Attach user data to request for downstream middleware/controllers
-    // ────────────────────────────────────────────────────────────────────────
-    req.user = {
-      id: payload.id,
-      roles: payload.roles,
-    };
-
-    return next();
-  } catch (error) {
-    // ────────────────────────────────────────────────────────────────────────
-    // Handle invalid or expired tokens
-    // ────────────────────────────────────────────────────────────────────────
-    logger.error({ err: error }, '❌ [authMiddleware] Invalid or expired token');
+    payload = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] });
+  } catch {
     return res.status(401).json({ message: 'Invalid or expired token' });
   }
+
+  if (typeof payload !== 'object' || typeof payload.id !== 'string') {
+    return res.status(401).json({ message: 'Invalid or expired token' });
+  }
+
+  const user = await orm.em.findOne(User, { id: payload.id, isActive: true }, {
+    fields: ['id', 'roles', 'emailVerified'],
+  });
+
+  if (!user || (env.EMAIL_VERIFICATION_REQUIRED && !user.emailVerified)) {
+    return res.status(401).json({ message: 'Invalid session' });
+  }
+
+  req.user = { id: user.id, roles: user.roles };
+  return next();
 }
 
 // ============================================================================

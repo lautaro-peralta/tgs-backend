@@ -261,14 +261,13 @@ export class EmailVerificationController {
       const verification = await em.findOne(EmailVerification, { token });
 
       if (!verification) {
-        return ResponseUtil.notFound(res, 'Verification request', token);
+        return ResponseUtil.notFound(res, 'Verification request');
       }
 
       // Verify that it's valid
       if (!verification.isValid()) {
         if (verification.status === EmailVerificationStatus.EXPIRED) {
           logger.warn({ 
-            token, 
             email: verification.email,
             expiredAt: verification.expiresAt,
             createdAt: verification.createdAt 
@@ -289,7 +288,6 @@ export class EmailVerificationController {
         }
         if (verification.status === EmailVerificationStatus.VERIFIED) {
           logger.info({ 
-            token, 
             email: verification.email,
             verifiedAt: verification.verifiedAt 
           }, 'User attempted to verify already verified email');
@@ -518,40 +516,17 @@ export class EmailVerificationController {
       // Email is already validated by Zod schema
       const { email: emailOrUsername } = req.body;
 
-      // ────────────────────────────────────────────────────────────────────
-      // VALIDATION: User must exist in the database
-      // ────────────────────────────────────────────────────────────────────
+      const genericResponse = () => ResponseUtil.success(
+        res,
+        'If the account needs verification, an email will be sent',
+      );
       const user = await em.findOne(User, {
-        $or: [
-          { email: emailOrUsername },
-          { username: emailOrUsername }
-        ]
+        $or: [{ email: emailOrUsername }, { username: emailOrUsername }],
+        isActive: true,
       });
 
-      if (!user) {
-        return ResponseUtil.notFound(res, 'User', emailOrUsername);
-      }
-
-      // Usar el email real del usuario (importante cuando se provee username)
+      if (!user || user.emailVerified) return genericResponse();
       const email = user.email;
-
-      // ────────────────────────────────────────────────────────────────────
-      // VALIDATION: User must not have verified email
-      // ────────────────────────────────────────────────────────────────────
-      if (user.emailVerified) {
-        return ResponseUtil.error(
-          res,
-          'Your email is already verified. You can log in normally.',
-          409,
-          [
-            {
-              field: 'email',
-              message: 'Email is already verified',
-              code: 'EMAIL_ALREADY_VERIFIED'
-            }
-          ]
-        );
-      }
 
       // ────────────────────────────────────────────────────────────────────
       // VALIDATION: Verify resend cooldown (2 minutes)
@@ -559,83 +534,23 @@ export class EmailVerificationController {
       const cooldownKey = `verification_request:${email}`;
       const cooldownData = await cacheService.get(cooldownKey);
 
-      if (cooldownData) {
-        // Calculate remaining time
-        const timestamp = (cooldownData as any).timestamp || Date.now();
-        const cooldownSeconds = Math.max(0, Math.ceil((timestamp + 2 * 60 * 1000 - Date.now()) / 1000));
-        const minutes = Math.floor(cooldownSeconds / 60);
-        const seconds = cooldownSeconds % 60;
+      if (cooldownData) return genericResponse();
 
-        let timeMessage = '';
-        if (minutes > 0 && seconds > 0) {
-          timeMessage = `${minutes} minuto${minutes > 1 ? 's' : ''} y ${seconds} segundo${seconds > 1 ? 's' : ''}`;
-        } else if (minutes > 0) {
-          timeMessage = `${minutes} minuto${minutes > 1 ? 's' : ''}`;
-        } else {
-          timeMessage = `${seconds} segundo${seconds > 1 ? 's' : ''}`;
-        }
-
-        return ResponseUtil.error(
-          res,
-          `Por favor espera ${timeMessage} antes de solicitar otra verificación`,
-          429,
-          [
-            {
-              field: 'cooldown',
-              message: `Por favor espera ${timeMessage} antes de solicitar otra verificación`,
-              code: 'VERIFICATION_COOLDOWN_ACTIVE'
-            }
-          ]
-        );
-      }
-
-      // ────────────────────────────────────────────────────────────────────
-      // Find existing verification
-      // ────────────────────────────────────────────────────────────────────
-      const existingVerification = await em.findOne(EmailVerification, {
+      let verification = await em.findOne(EmailVerification, {
         email,
         status: EmailVerificationStatus.PENDING,
       });
-
-      if (existingVerification && existingVerification.isValid()) {
-        // Resend existing notification
-        const emailSent = await emailService.sendVerificationEmail(
-          email,
-          existingVerification.token,
-          user.username // Use username as temporary name
-        );
-
-        if (emailSent) {
-          // Update cooldown (2 minutes)
-          await cacheService.set(cooldownKey, { requested: true, timestamp: Date.now() }, 2 * 60);
-
-          return ResponseUtil.success(res, 'Verification email resent successfully');
-        } else {
-          return ResponseUtil.internalError(res, 'Failed to send verification notification');
-        }
-      } else {
-        // Create new verification
-        const verification = new EmailVerification(email);
-        em.persist(verification);
-        await em.flush();
-
-        // Send verification email
-        const emailSent = await emailService.sendVerificationEmail(
-          email,
-          verification.token,
-          user.username
-        );
-
-        if (emailSent) {
-          // Cache request to prevent spam (2 minutes cooldown)
-          await cacheService.set(cooldownKey, { requested: true, timestamp: Date.now() }, 2 * 60);
-
-          return ResponseUtil.success(res, 'New verification email sent successfully');
-        } else {
-          return ResponseUtil.internalError(res, 'Failed to send verification notification');
-        }
+      if (!verification?.isValid()) {
+        verification = new EmailVerification(email);
+        await em.persistAndFlush(verification);
       }
 
+      const emailSent = await emailService.sendVerificationEmail(email, verification.token, user.username);
+      if (emailSent) {
+        await cacheService.set(cooldownKey, { requested: true, timestamp: Date.now() }, 120);
+      }
+
+      return genericResponse();
     } catch (error) {
       logger.error({ err: error }, 'Error resending verification for unverified user');
       return ResponseUtil.internalError(res, 'Error resending verification request', error);
@@ -651,6 +566,11 @@ export class EmailVerificationController {
     try {
       // Email is already validated by Zod schema
       const email = routeParam(req.params.email);
+
+      const user = await em.findOne(User, { id: req.user!.id, email });
+      if (!user) {
+        return ResponseUtil.forbidden(res, 'You can only look up your own verification status');
+      }
 
       // Find verifications for this email
       const verifications = await em.find(EmailVerification, { email }, {

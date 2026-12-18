@@ -215,7 +215,9 @@ emailVerificationRouter.get(
  *   get:
  *     tags: [Email Verification]
  *     summary: Get email verification status
- *     description: Checks the verification status for a given email address
+ *     description: Checks the signed-in user's email verification status
+ *     security:
+ *       - cookieAuth: []
  *     parameters:
  *       - in: path
  *         name: email
@@ -256,6 +258,7 @@ emailVerificationRouter.get(
  */
 emailVerificationRouter.get(
   '/status/:email',
+  authMiddleware,
   validateWithSchema({ params: emailParamSchema }),
   emailVerificationController.getVerificationStatus
 );

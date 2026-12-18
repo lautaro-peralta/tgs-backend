@@ -1,3 +1,4 @@
+import { LockMode } from '@mikro-orm/core';
 // ============================================================================
 // IMPORTS - Dependencies
 // ============================================================================
@@ -7,6 +8,7 @@ import { Request, Response } from 'express';
 // IMPORTS - Internal modules
 // ============================================================================
 import { orm } from '../../shared/db/orm.js';
+import { Role } from '../auth/user/user.entity.js';
 import { Product } from './product.entity.js';
 import { Detail } from '../sale/detail.entity.js';
 import { Distributor } from '../distributor/distributor.entity.js';
@@ -110,6 +112,16 @@ export class ProductController {
       // ──────────────────────────────────────────────────────────────────────
       const validatedData = createProductSchema.parse(req.body);
 
+      const user = req.user!;
+      let distributorsIds = validatedData.distributorsIds ?? [];
+      if (!user.roles.includes(Role.ADMIN)) {
+        const distributor = await em.findOne(Distributor, { user: user.id }, { fields: ['dni'] });
+        if (!distributor || distributorsIds.some(dni => dni !== distributor.dni)) {
+          return ResponseUtil.forbidden(res, 'Products can only be assigned to your distributor account');
+        }
+        distributorsIds = [distributor.dni];
+      }
+
       const productExists = await em.findOne(Product,{description: validatedData.description})
 
       if(productExists){
@@ -129,9 +141,9 @@ export class ProductController {
       // CRITICAL FIX: Add relationship from BOTH sides (owner and inverse)
       // This ensures the many-to-many relationship is properly persisted
       // ──────────────────────────────────────────────────────────────────────
-      if (validatedData.distributorsIds && validatedData.distributorsIds.length > 0) {
+      if (distributorsIds.length > 0) {
         const distributors = await em.find(Distributor, {
-          dni: { $in: validatedData.distributorsIds }
+          dni: { $in: distributorsIds }
         });
 
         if (distributors.length > 0) {
@@ -214,7 +226,7 @@ export class ProductController {
       em,
       buildFilters: () => ({}),
       orderBy: { description: 'ASC' } as any,
-      populate: ['distributors', 'distributors.zone'] as any,
+      populate: req.user ? ['distributors', 'distributors.zone'] as any : [],
     });
   }
 
@@ -338,39 +350,22 @@ export class ProductController {
     const em = orm.em.fork();
 
     try {
-      // ──────────────────────────────────────────────────────────────────────
-      // Fetch product and handle related entities
-      // ──────────────────────────────────────────────────────────────────────
       const id = Number(routeParam(req.params.id));
-      const product = await em.findOne(
-        Product,
-        { id },
-        { populate: ['distributors', 'details'] }
-      );
-      if (!product) {
-        return ResponseUtil.notFound(res, 'Product', id);
+      const result = await em.transactional(async tx => {
+        const product = await tx.findOne(Product, { id }, {
+          lockMode: LockMode.PESSIMISTIC_WRITE,
+        });
+        if (!product) return 'missing';
+        if (await tx.count(Detail, { product: id })) return 'sold';
+
+        tx.remove(product);
+        return 'deleted';
+      });
+
+      if (result === 'missing') return ResponseUtil.notFound(res, 'Product', id);
+      if (result === 'sold') {
+        return ResponseUtil.conflict(res, 'Products referenced by sales cannot be deleted', 'id');
       }
-
-      if (product.details.isInitialized() && product.details.length > 0) {
-        await em.nativeDelete(Detail, { product: id });
-      }
-
-      if (
-        product.distributors.isInitialized() &&
-        product.distributors.length > 0
-      ) {
-        product.distributors.removeAll();
-        await em.flush();
-      }
-
-      // ──────────────────────────────────────────────────────────────────────
-      // Delete the product
-      // ──────────────────────────────────────────────────────────────────────
-      await em.removeAndFlush(product);
-
-      // ──────────────────────────────────────────────────────────────────────
-      // Prepare and send response
-      // ──────────────────────────────────────────────────────────────────────
       return ResponseUtil.deleted(res, 'Product deleted successfully');
     } catch (err) {
       return ResponseUtil.internalError(res, 'Error deleting product', err);

@@ -97,7 +97,12 @@ const distributorController = new DistributorController();
  *                       zone:
  *                         type: object
  */
-distributorRouter.get('/search', distributorController.searchDistributors);
+distributorRouter.get(
+  '/search',
+  authMiddleware,
+  rolesMiddleware([Role.ADMIN, Role.PARTNER]),
+  distributorController.searchDistributors,
+);
 
 /**
  * @swagger
@@ -139,7 +144,12 @@ distributorRouter.get('/search', distributorController.searchDistributors);
  *                       zone:
  *                         type: object
  */
-distributorRouter.get('/', distributorController.getAllDistributors);
+distributorRouter.get(
+  '/',
+  authMiddleware,
+  rolesMiddleware([Role.ADMIN, Role.PARTNER, Role.DISTRIBUTOR]),
+  distributorController.getAllDistributors,
+);
 
 /**
  * @swagger
@@ -194,7 +204,12 @@ distributorRouter.get('/', distributorController.getAllDistributors);
  *       404:
  *         description: Distributor not found
  */
-distributorRouter.get('/:dni', distributorController.getOneDistributorByDni);
+distributorRouter.get(
+  '/:dni',
+  authMiddleware,
+  rolesMiddleware([Role.ADMIN, Role.PARTNER]),
+  distributorController.getOneDistributorByDni,
+);
 
 /**
  * @swagger

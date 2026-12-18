@@ -76,11 +76,13 @@ export class DistributorController {
    */
   async getAllDistributors(req: Request, res: Response) {
     const em = orm.em.fork();
+    const user = req.user!;
+    const canListOthers = user.roles.includes(Role.ADMIN) || user.roles.includes(Role.PARTNER);
 
     return searchEntityWithPagination(req, res, Distributor, {
       entityName: 'distributor',
       em,
-      buildFilters: () => ({}),
+      buildFilters: () => canListOthers ? {} : { user: user.id },
       populate: ['products', 'sales', 'zone'] as any,
       orderBy: { name: 'ASC' } as any,
     });
