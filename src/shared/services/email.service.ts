@@ -104,9 +104,9 @@ export class EmailService {
           port: this.config.port,
           secure: this.config.secure,
           auth: this.config.auth,
-          tls: {
-            rejectUnauthorized: false, // For development
-          },
+          requireTLS: process.env.NODE_ENV === 'production' && !this.config.secure,
+          connectionTimeout: 10000,
+          socketTimeout: 20000,
         });
 
         // Verify connection (optional in development)
@@ -178,6 +178,9 @@ export class EmailService {
           subject,
           html: templateData.html,
           text: templateData.text,
+          ...(template === EmailTemplate.PASSWORD_RESET && {
+            trackingSettings: { clickTracking: { enable: false, enableText: false } },
+          }),
         };
 
         await sgMail.send(msg);
@@ -219,6 +222,10 @@ export class EmailService {
       }
 
     } catch (error) {
+      if (template === EmailTemplate.PASSWORD_RESET) {
+        logger.warn('Password recovery email delivery failed');
+        return false;
+      }
       logger.error({
         err: error,
         to,
@@ -244,6 +251,10 @@ export class EmailService {
       verificationUrl,
       expiresIn: '15 minutes', // Updated from 24 hours
     });
+  }
+
+  async sendPasswordResetEmail(email: string, link: string, expiresIn: number): Promise<boolean> {
+    return this.sendEmail(email, EmailTemplate.PASSWORD_RESET, { link, expiresIn });
   }
 
   /**
@@ -304,6 +315,15 @@ export class EmailService {
     switch (template) {
       case EmailTemplate.VERIFICATION:
         return this.getVerificationTemplate(data);
+
+      case EmailTemplate.PASSWORD_RESET: {
+        const { link, expiresIn } = data;
+        return {
+          subject: 'Restablecé tu contraseña de GarrSYS',
+          text: `Abrí este enlace para restablecer tu contraseña de GarrSYS: ${link}\n\nVence en ${expiresIn} minutos. Si no solicitaste este cambio, podés ignorar este correo.`,
+          html: `<p><a href="${escapeHtml(link)}">Restablecer contraseña de GarrSYS</a></p><p>El enlace vence en ${expiresIn} minutos. Si no solicitaste este cambio, podés ignorar este correo.</p>`,
+        };
+      }
 
       case EmailTemplate.WELCOME:
         return this.getWelcomeTemplate(data);

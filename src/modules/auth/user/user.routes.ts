@@ -9,7 +9,7 @@ import { Router } from 'express';
 import { UserController } from './user.controller.js';
 import { authMiddleware, rolesMiddleware } from '../auth.middleware.js';
 import { validateWithSchema } from '../../../shared/middleware/validation.middleware.js';
-import { changeRoleSchema, completeProfileSchema, updateUserSchema } from './user.schema.js';
+import { changeRoleSchema, completeProfileSchema, personalInfoUpdateSchema, updateUserSchema } from './user.schema.js';
 import { Role } from './user.entity.js';
 
 // ============================================================================
@@ -210,6 +210,7 @@ userRouter.put(
 userRouter.patch(
   '/me/personal-info',
   authMiddleware,
+  validateWithSchema({ body: personalInfoUpdateSchema }),
   userController.updatePersonalInfo
 );
 

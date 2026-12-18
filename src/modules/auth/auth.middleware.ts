@@ -6,6 +6,7 @@ import jwt, { JwtPayload } from 'jsonwebtoken';
 import { Role, User } from './user/user.entity.js';
 import { orm } from '../../shared/db/orm.js';
 import { env } from '../../config/env.js';
+import { RefreshToken } from './refreshToken.entity.js';
 
 declare global {
   namespace Express {
@@ -33,10 +34,20 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
   }
 
   const user = await orm.em.findOne(User, { id: payload.id, isActive: true }, {
-    fields: ['id', 'roles', 'emailVerified'],
+    fields: ['id', 'roles', 'emailVerified', 'sessionVersion'],
   });
 
-  if (!user || (env.EMAIL_VERIFICATION_REQUIRED && !user.emailVerified)) {
+  if (!user || (env.EMAIL_VERIFICATION_REQUIRED && !user.emailVerified) ||
+      user.sessionVersion !== (payload.version ?? 0)) {
+    return res.status(401).json({ message: 'Invalid session' });
+  }
+
+  if (typeof payload.familyId === 'string' && !await orm.em.findOne(RefreshToken, {
+    familyId: payload.familyId,
+    user: user.id,
+    isRevoked: false,
+    expiresAt: { $gt: new Date() },
+  }, { fields: ['id'] })) {
     return res.status(401).json({ message: 'Invalid session' });
   }
 

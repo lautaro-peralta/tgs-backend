@@ -2,7 +2,7 @@
 // SCHEDULER SERVICE - Automated task scheduling service
 // ============================================================================
 
-import cron from 'node-cron';
+import cron, { type ScheduledTask } from 'node-cron';
 import { cleanupService } from './cleanup.service.js';
 import logger from '../utils/logger.js';
 
@@ -14,7 +14,7 @@ import logger from '../utils/logger.js';
  * - Daily cleanup of expired email verifications (runs at 3 AM)
  */
 export class SchedulerService {
-  private tasks: cron.ScheduledTask[] = [];
+  private tasks: ScheduledTask[] = [];
   private isStarted: boolean = false;
 
   /**
@@ -47,7 +47,7 @@ export class SchedulerService {
         logger.error({ err: error }, 'Scheduled cleanup failed');
       }
     }, {
-      scheduled: true,
+      noOverlap: true,
       timezone: 'America/Argentina/Buenos_Aires' // Use your timezone
     });
 

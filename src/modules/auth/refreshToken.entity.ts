@@ -45,6 +45,9 @@ export class RefreshToken {
   @Property({ unique: true })
   token!: string;
 
+  @Property({ type: 'uuid', nullable: true, index: true })
+  familyId?: string;
+
   /**
    * When the token expires.
    *

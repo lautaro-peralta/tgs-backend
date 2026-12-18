@@ -76,6 +76,15 @@ export class User {
   @Property()
   password!: string;
 
+  @Property({ default: 0, hidden: true })
+  sessionVersion = 0;
+
+  @Property({ nullable: true, unique: true, hidden: true })
+  passwordResetTokenHash?: string;
+
+  @Property({ nullable: true, hidden: true })
+  passwordResetExpiresAt?: Date;
+
   /**
    * The roles assigned to the user.
    * Defaults to [Role.USER].

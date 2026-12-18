@@ -1,4 +1,4 @@
-import swaggerJsdoc from 'swagger-jsdoc';
+import type swaggerJsdoc from 'swagger-jsdoc';
 
 const swaggerDefinition = {
     openapi: '3.0.0',
@@ -127,16 +127,7 @@ Re-login requerido
         url: 'https://github.com/Lau-prog/GarrSYS',
       },
     },
-    servers: [
-      {
-        url: 'https://tgs-backend-u5xz.onrender.com',
-        description: 'Servidor de Producción (Render)',
-      },
-      {
-        url: 'http://localhost:3000',
-        description: 'Servidor de Desarrollo Local',
-      },
-    ],
+    servers: [{ url: '/', description: 'Servidor actual' }],
     components: {
       securitySchemes: {
         cookieAuth: {
@@ -231,7 +222,7 @@ Re-login requerido
     ],
   };
 
-  const options: swaggerJsdoc.Options = {
+  export const swaggerOptions: swaggerJsdoc.Options = {
     definition: swaggerDefinition,
     // Paths where your annotation files are located
     apis: [
@@ -240,5 +231,3 @@ Re-login requerido
       './src/shared/**/*.ts',
     ],
   };
-
-  export const swaggerSpec = swaggerJsdoc(options);

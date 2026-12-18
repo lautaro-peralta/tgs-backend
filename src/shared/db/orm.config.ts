@@ -23,7 +23,10 @@ export default {
   // Enable SSL in production for secure connections to cloud PostgreSQL
   driverOptions: process.env.NODE_ENV === 'production' ? {
     connection: {
-      ssl: { rejectUnauthorized: false }
+      ssl: {
+        rejectUnauthorized: true,
+        ...(process.env.DB_SSL_CA && { ca: process.env.DB_SSL_CA.replace(/\\n/g, '\n') }),
+      },
     }
   } : undefined,
   

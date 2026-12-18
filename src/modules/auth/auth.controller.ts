@@ -4,7 +4,7 @@ import { LockMode } from '@mikro-orm/core';
 // ============================================================================
 import { Request, Response, NextFunction } from 'express';
 import argon2 from 'argon2';
-import jwt from 'jsonwebtoken';
+import { randomUUID } from 'node:crypto';
 
 // ============================================================================
 // IMPORTS - Internal modules
@@ -16,7 +16,7 @@ import { registerSchema } from './auth.schema.js';
 import { ResponseUtil } from '../../shared/utils/response.util.js';
 import logger from '../../shared/utils/logger.js';
 import { env } from '../../config/env.js';
-import crypto from 'crypto';
+import { clearSessionCookies, hashToken, issueSession, setSessionCookies } from './auth.session.js';
 import { EmailVerification } from './emailVerification/emailVerification.entity.js';
 import { emailService } from '../../shared/services/email.service.js';
 
@@ -305,60 +305,24 @@ export class AuthController {
         });
       }
 
-      // ────────────────────────────────────────────────────────────────────
-      // Update last login timestamp
-      // ────────────────────────────────────────────────────────────────────
-      user.lastLoginAt = new Date();
-      await em.flush();
+      const session = await em.fork().transactional(async tx => {
+        const current = await tx.findOne(User, { id: user.id, isActive: true }, {
+          lockMode: LockMode.PESSIMISTIC_WRITE,
+        });
+        if (!current || current.password !== user.password ||
+            (env.EMAIL_VERIFICATION_REQUIRED && !current.emailVerified)) return null;
 
-      // ────────────────────────────────────────────────────────────────────
-      // Generate JWT access token (short-lived)
-      // ────────────────────────────────────────────────────────────────────
-      const accessToken = jwt.sign(
-        { id: user.id },
-        env.JWT_SECRET,
-        { expiresIn: '15m' } // 15 minutes
-      );
-
-      // ────────────────────────────────────────────────────────────────────
-      // Generate refresh token (long-lived)
-      // ────────────────────────────────────────────────────────────────────
-      const refreshTokenString = crypto.randomBytes(64).toString('hex');
-      const hashedRefreshToken = crypto.createHash('sha256').update(refreshTokenString).digest('hex');
-
-      // Store refresh token in database
-      const refreshToken = em.create(RefreshToken, {
-        token: hashedRefreshToken,
-        user: user as any,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
-        ipAddress: req.ip,
-        userAgent: req.get('User-Agent'),
-        createdAt: new Date(),
-        isRevoked: false,
+        current.lastLoginAt = new Date();
+        await tx.populate(current, ['person']);
+        return { ...issueSession(tx, req, current, randomUUID()), user: current.toDTO() };
       });
+      if (!session) return ResponseUtil.unauthorized(res, 'Invalid credentials');
 
-      await em.persistAndFlush(refreshToken);
-
-      // ────────────────────────────────────────────────────────────────────
-      // Set secure HTTP-only cookies and return user data
-      // ────────────────────────────────────────────────────────────────────
-      res
-        .cookie('access_token', accessToken, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'strict',
-          maxAge: 1000 * 60 * 15, // 15 minutes
-        })
-        .cookie('refresh_token', refreshTokenString, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'strict',
-          maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
-        })
+      setSessionCookies(res, session)
         .json({
           success: true,
           message: 'Login successful',
-          data: user.toDTO(),
+          data: session.user,
           meta: {
             timestamp: new Date().toISOString(),
             statusCode: 200,
@@ -388,43 +352,26 @@ export class AuthController {
    * @example
    * POST /api/auth/logout
    */
-  async logout(req: Request, res: Response) {
-    const em = orm.em.fork();
-
+  async logout(req: Request, res: Response, next: NextFunction) {
     try {
-      const refreshTokenString = req.cookies.refresh_token;
+      const refreshToken = req.cookies.refresh_token;
+      if (typeof refreshToken === 'string') {
+        await orm.em.fork().transactional(async tx => {
+          const token = await tx.findOne(RefreshToken, { token: hashToken(refreshToken) });
+          if (!token) return;
 
-      if (refreshTokenString) {
-        // Find and revoke the exact matching token (O(1) lookup instead of O(N) Argon2)
-        const hashedToken = crypto.createHash('sha256').update(refreshTokenString).digest('hex');
-        const token = await em.findOne(RefreshToken, { token: hashedToken });
-        
-        if (token) {
-          token.revoke();
-          await em.flush();
-        }
-      }
-
-      res
-        .clearCookie('access_token')
-        .clearCookie('refresh_token')
-        .json({
-          success: true,
-          message: 'Logout successful',
-          meta: {
-            timestamp: new Date().toISOString(),
-            statusCode: 200,
-          },
+          // Refresh and password reset take the same lock before changing sessions.
+          await tx.findOne(User, token.user.id, { lockMode: LockMode.PESSIMISTIC_WRITE });
+          await tx.nativeUpdate(RefreshToken, {
+            user: token.user.id,
+            isRevoked: false,
+            $or: [{ familyId: token.familyId ?? token.id }, { id: token.id }],
+          }, { isRevoked: true, revokedAt: new Date() });
         });
+      }
+      return clearSessionCookies(res).json({ success: true, message: 'Logout successful' });
     } catch (err) {
-      res.clearCookie('access_token').clearCookie('refresh_token').json({
-        success: true,
-        message: 'Logout successful',
-        meta: {
-          timestamp: new Date().toISOString(),
-          statusCode: 200,
-        },
-      });
+      next(err);
     }
   }
 
@@ -449,79 +396,40 @@ export class AuthController {
    * @example
    * POST /api/auth/refresh
    */
-  async refresh(req: Request, res: Response) {
-    const em = orm.em.fork();
-
+  async refresh(req: Request, res: Response, next: NextFunction) {
     try {
-      const refreshTokenString = req.cookies.refresh_token;
-
-      if (!refreshTokenString) {
+      const refreshToken = req.cookies.refresh_token;
+      if (typeof refreshToken !== 'string') {
         return ResponseUtil.unauthorized(res, 'Refresh token not found');
       }
 
-      // ────────────────────────────────────────────────────────────────────
-      // Find matching refresh token in database (O(1) SHA-256 lookup)
-      // ────────────────────────────────────────────────────────────────────
-      const hashedToken = crypto.createHash('sha256').update(refreshTokenString).digest('hex');
-      
-      const session = await em.transactional(async tx => {
-        const validToken = await tx.findOne(RefreshToken, { token: hashedToken }, {
-          lockMode: LockMode.PESSIMISTIC_WRITE,
-        });
-        if (!validToken?.isActive()) return null;
+      const hashedToken = hashToken(refreshToken);
+      const session = await orm.em.fork().transactional(async tx => {
+        const candidate = await tx.findOne(RefreshToken, { token: hashedToken });
+        if (!candidate) return null;
 
-        const user = await tx.findOne(User, { id: validToken.user.id, isActive: true }, {
-          populate: ['person'],
+        const user = await tx.findOne(User, { id: candidate.user.id, isActive: true }, {
+          lockMode: LockMode.PESSIMISTIC_WRITE,
         });
         if (!user || (env.EMAIL_VERIFICATION_REQUIRED && !user.emailVerified)) return null;
 
-        const accessToken = jwt.sign({ id: user.id }, env.JWT_SECRET, { expiresIn: '15m' });
-        const refreshToken = crypto.randomBytes(64).toString('hex');
+        const token = await tx.findOne(RefreshToken, { id: candidate.id }, { refresh: true });
+        if (!token?.isActive()) return null;
 
-        validToken.revoke();
-        tx.persist(tx.create(RefreshToken, {
-          token: crypto.createHash('sha256').update(refreshToken).digest('hex'),
-          user,
-          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-          ipAddress: req.ip,
-          userAgent: req.get('User-Agent'),
-          createdAt: new Date(),
-          isRevoked: false,
-        }));
-
-        return { user: user.toDTO(), accessToken, refreshToken };
+        token.revoke();
+        await tx.populate(user, ['person']);
+        return { ...issueSession(tx, req, user, token.familyId ?? token.id), user: user.toDTO() };
       });
+      if (!session) return ResponseUtil.unauthorized(res, 'Invalid or expired refresh token');
 
-      if (!session) {
-        return ResponseUtil.unauthorized(res, 'Invalid or expired refresh token');
-      }
-
-      // Set new cookies
-      res
-        .cookie('access_token', session.accessToken, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'strict',
-          maxAge: 1000 * 60 * 15, // 15 minutes
-        })
-        .cookie('refresh_token', session.refreshToken, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'strict',
-          maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
-        })
-        .json({
-          success: true,
-          message: 'Token refreshed successfully',
-          data: session.user,
-          meta: {
-            timestamp: new Date().toISOString(),
-            statusCode: 200,
-          },
-        });
+      return setSessionCookies(res, session).json({
+        success: true,
+        message: 'Token refreshed successfully',
+        data: session.user,
+        meta: { timestamp: new Date().toISOString(), statusCode: 200 },
+      });
     } catch (err) {
-      logger.error({ err }, 'Error refreshing token');
-      return ResponseUtil.internalError(res, 'Failed to refresh token', err);
+      next(err);
     }
   }
 }

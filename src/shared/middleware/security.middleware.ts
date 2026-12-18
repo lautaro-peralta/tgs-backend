@@ -3,7 +3,7 @@
 // ============================================================================
 
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { Request, Response, NextFunction } from 'express';
 import logger from '../utils/logger.js';
 import { env } from '../../config/env.js';

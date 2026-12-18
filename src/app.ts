@@ -7,7 +7,7 @@ import cookieParser from 'cookie-parser';
 import { v7 as uuidv7 } from 'uuid';
 import { RequestContext } from '@mikro-orm/core';
 import swaggerUi from 'swagger-ui-express';
-import { swaggerSpec } from './config/swagger.config.js';
+import { readFileSync } from 'node:fs';
 
 // ============================================================================
 // IMPORTS - Internal modules
@@ -23,6 +23,7 @@ import { env } from './config/env.js';
 // ============================================================================
 import { clientRouter } from './modules/client/client.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
+import { passwordResetRouter } from './modules/auth/passwordReset.routes.js';
 
 import { saleRouter } from './modules/sale/sale.routes.js';
 import { productRouter } from './modules/product/product.routes.js';
@@ -72,6 +73,7 @@ import {
 // APPLICATION SETUP
 // ============================================================================
 const app = express();
+const swaggerSpec = JSON.parse(readFileSync(new URL('./openapi.json', import.meta.url), 'utf8'));
 
 // ============================================================================
 // GLOBAL MIDDLEWARE
@@ -106,6 +108,9 @@ if (env.NODE_ENV === 'production' && env.ENABLE_RATE_LIMITING) {
     '/api/email-verification/request',
     '/api/email-verification/resend',
     '/api/email-verification/resend-unverified',
+    '/api/password-reset/request',
+    '/api/password-reset/validate',
+    '/api/password-reset/reset',
   ], verificationRateLimit);
   app.use(['/api/admin', '/admin'], sensitiveRateLimit);
   app.use(generalRateLimit);
@@ -600,6 +605,7 @@ app.use('/admin/cleanup', cleanupRouter);
 
 // Authentication & User management
 app.use('/api/auth', authRouter);
+app.use('/api/password-reset', passwordResetRouter);
 app.use('/api/role-requests', roleRequestRouter);
 app.use('/api/users', userRouter);
 app.use('/api/email-verification', emailVerificationRouter);

@@ -1,6 +1,7 @@
 import { startApi } from './setup.mjs';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { createHash, randomBytes } from 'node:crypto';
 
 const { call, login, db } = await startApi();
 const admin = await login('thomas.shelby');
@@ -27,6 +28,28 @@ describe('authentication and roles', () => {
     const res = await call('/api/auth/login', { method: 'POST', body: { email: 'alfie.solomons', password: 'password123' } });
     assert.equal(res.body.data.hasPersonalInfo, true);
     assert.equal(res.body.data.person.dni, '78901234');
+  });
+
+  test('the account owner can read and correct their contact details', async () => {
+    const distributor = await login('john.shelby');
+    const path = '/api/users/me/personal-info';
+    const before = await call('/api/users/me', { as: distributor });
+    assert.equal(before.status, 200);
+    assert.ok(!Object.hasOwn(before.body.data, 'password'));
+    assert.equal((await call(path, { method: 'PATCH', body: { address: 'Fixture street 18' } })).status, 401);
+    assert.equal((await call(path, {
+      method: 'PATCH', as: distributor, body: { address: 18 },
+    })).status, 400);
+
+    const address = 'Fixture street 18';
+    const updated = await call(path, { method: 'PATCH', as: distributor, body: { address } });
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.data.person.address, address);
+    assert.equal((await call('/api/users/me', { as: distributor })).body.data.person.address, address);
+    const { rows: [roleProfile] } = await db.query('SELECT address FROM distributors WHERE dni = $1', [
+      before.body.data.person.dni,
+    ]);
+    assert.equal(roleProfile.address, address);
   });
 
   test('sales need a session, and a role that can see them', async () => {
@@ -80,6 +103,71 @@ describe('authentication and roles', () => {
       call('/api/auth/refresh', { method: 'POST', as: session }),
     ]);
     assert.deepEqual(responses.map(response => response.status).sort(), [200, 401]);
+  });
+
+  test('logout revokes the rotated session and preserves a separate login', async () => {
+    const original = await login('thomas.shelby');
+    const separate = await login('thomas.shelby');
+    const renewed = await call('/api/auth/refresh', { method: 'POST', as: original });
+    assert.equal(renewed.status, 200);
+    const rotated = renewed.headers.getSetCookie().map(cookie => cookie.split(';')[0]).join('; ');
+
+    const logout = await call('/api/auth/logout', { method: 'POST', as: original });
+    assert.equal(logout.status, 200);
+    assert.ok(logout.headers.getSetCookie().every(cookie => /HttpOnly; SameSite=Strict/.test(cookie)));
+    assert.equal((await call('/api/auth/refresh', { method: 'POST', as: rotated })).status, 401);
+    assert.equal((await call('/api/users/me', { as: rotated })).status, 401);
+    assert.equal((await call('/api/users/me', { as: separate })).status, 200);
+  });
+
+  test('recovery uses generic responses, one-time links and revokes all old sessions', async t => {
+    const username = 'freddie.thorne';
+    const { rows: [user] } = await db.query('SELECT id, email FROM users WHERE username = $1', [username]);
+    await db.query('UPDATE users SET email_verified = true WHERE id = $1', [user.id]);
+    const oldSession = await login(username);
+    const secondSession = await login(username);
+    const { emailService } = await import('../dist/shared/services/email.service.js');
+    t.mock.method(emailService, 'isAvailable', () => true);
+    const delivery = t.mock.method(emailService, 'sendPasswordResetEmail', async () => true);
+    const post = (action, body, as) => call('/api/password-reset/' + action, { method: 'POST', body, as });
+
+    const existing = await post('request', { email: user.email });
+    const unknown = await post('request', { email: 'unknown@example.test' });
+    assert.equal(existing.status, 202);
+    assert.equal(unknown.status, 202);
+    assert.deepEqual(existing.body, unknown.body);
+    assert.equal((await post('request', { email: user.email })).status, 202);
+    assert.equal(delivery.mock.callCount(), 1);
+    const [recipient, url] = delivery.mock.calls[0].arguments;
+    assert.equal(recipient, user.email);
+    const link = new URL(url);
+    assert.equal(link.pathname, '/reset-password');
+    const token = new URLSearchParams(link.hash.slice(1)).get('token');
+    const { rows: [stored] } = await db.query('SELECT password_reset_token_hash FROM users WHERE id = $1', [user.id]);
+    assert.equal(stored.password_reset_token_hash, createHash('sha256').update(token).digest('hex'));
+    assert.deepEqual((await post('validate', { token })).body.data, { status: 'valid', isValid: true });
+
+    const newPassword = 'NewTest#Password59';
+    const results = await Promise.all([
+      post('reset', { token, newPassword }, oldSession),
+      post('reset', { token, newPassword }, oldSession),
+    ]);
+    assert.deepEqual(results.map(result => result.status).sort(), [200, 400]);
+    assert.equal((await post('validate', { token })).body.data.isValid, false);
+    assert.equal((await call('/api/users/me', { as: oldSession })).status, 401);
+    assert.equal((await call('/api/auth/refresh', { method: 'POST', as: secondSession })).status, 401);
+    assert.equal((await call('/api/auth/login', {
+      method: 'POST', body: { email: username, password: 'password123' },
+    })).status, 401);
+    assert.equal((await call('/api/auth/login', {
+      method: 'POST', body: { email: username, password: newPassword },
+    })).status, 200);
+
+    const expired = randomBytes(32).toString('hex');
+    await db.query('UPDATE users SET password_reset_token_hash = $1, password_reset_expires_at = now() WHERE id = $2',
+      [createHash('sha256').update(expired).digest('hex'), user.id]);
+    assert.equal((await post('validate', { token: expired })).body.data.status, 'expired');
+    assert.equal((await post('reset', { token: expired, newPassword })).body.code, 'TOKEN_EXPIRED');
   });
 
   test('applies role changes to existing sessions', async () => {

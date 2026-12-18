@@ -103,6 +103,13 @@ export const completeProfileSchema = z.object({
   address: z.string().min(1, "Address is required"),
 });
 
+export const personalInfoUpdateSchema = z.object({
+  phone: z.string().trim().min(1).max(20).optional(),
+  address: z.string().trim().min(1).max(255).optional(),
+}).strict().refine(data => data.phone !== undefined || data.address !== undefined, {
+  message: 'Phone or address must be provided',
+});
+
 /**
  * Zod schema for admin updating user properties.
  */

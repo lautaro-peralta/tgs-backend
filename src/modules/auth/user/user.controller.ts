@@ -3,7 +3,7 @@
 // ============================================================================
 import { Request, Response, NextFunction } from 'express';
 import { validate as isUuid } from 'uuid';
-import { wrap } from '@mikro-orm/core';
+import { LockMode, Reference, wrap } from '@mikro-orm/core';
 
 // ============================================================================
 // IMPORTS - Internal modules
@@ -13,6 +13,8 @@ import { orm } from '../../../shared/db/orm.js';
 import { BasePersonEntity } from '../../../shared/base.person.entity.js';
 import { ResponseUtil } from '../../../shared/utils/response.util.js';
 import logger from '../../../shared/utils/logger.js';
+import type { z } from 'zod';
+import type { personalInfoUpdateSchema } from './user.schema.js';
 import { routeParam } from '../../../shared/utils/route-param.util.js';
 
 // ============================================================================
@@ -675,122 +677,48 @@ export class UserController {
   /**
    * Update personal information (phone, address)
    */
-  async updatePersonalInfo(req: Request, res: Response) {
-    const em = orm.em.fork();
+  async updatePersonalInfo(req: Request, res: Response, next: NextFunction) {
+    const { id } = req.user!;
+    const updates = res.locals.validated.body as z.infer<typeof personalInfoUpdateSchema>;
 
     try {
-      // ────────────────────────────────────────────────────────────────────
-      // Extract authenticated user ID and update data
-      // ────────────────────────────────────────────────────────────────────
-      const { id } = (req as any).user;
-      const { phone, address } = req.body;
+      const outcome = await orm.em.fork().transactional(async tx => {
+        const user = await tx.findOne(User, { id, isActive: true }, {
+          lockMode: LockMode.PESSIMISTIC_WRITE,
+        });
+        if (!user) return { status: 'missing' } as const;
 
-      // ────────────────────────────────────────────────────────────────────
-      // Validate at least one field is provided
-      // ────────────────────────────────────────────────────────────────────
-      if (!phone && !address) {
-        return ResponseUtil.validationError(res, 'At least one field (phone or address) is required', [
-          { field: 'phone', message: 'Phone or address must be provided' },
-          { field: 'address', message: 'Phone or address must be provided' }
-        ]);
-      }
+        if (!user.person) return { status: 'incomplete' } as const;
+        await tx.populate(user, ['person']);
+        const person = Reference.unwrapReference(user.person);
 
-      // ────────────────────────────────────────────────────────────────────
-      // Fetch user from database
-      // ────────────────────────────────────────────────────────────────────
-      const user = await em.findOne(User, { id }, { populate: ['person'] });
-      if (!user) {
-        return ResponseUtil.notFound(res, 'User', id);
-      }
-
-      // ────────────────────────────────────────────────────────────────────
-      // Check if user has personal information
-      // ────────────────────────────────────────────────────────────────────
-      if (!user.person) {
-        return ResponseUtil.error(
-          res,
-          'Profile must be completed first',
-          400
-        );
-      }
-
-      // ────────────────────────────────────────────────────────────────────
-      // Update person fields
-      // ────────────────────────────────────────────────────────────────────
-      const personEntity = (user.person as any)?.getEntity
-        ? (user.person as any).getEntity()
-        : (user.person as any);
-
-      if (phone) {
-        personEntity.phone = phone.trim();
-      }
-      if (address) {
-        personEntity.address = address.trim();
-      }
-
-      await em.flush();
-
-      // ────────────────────────────────────────────────────────────────────
-      // Also update related role entities (Distributor, Partner, Authority)
-      // since they inherit from BasePersonEntity and have their own copies
-      // ────────────────────────────────────────────────────────────────────
-      const dni = personEntity.dni;
-      if (dni) {
-        // Dynamically import role entities to avoid circular dependencies
-        const { Distributor } = await import('../../distributor/distributor.entity.js');
-        const { Partner } = await import('../../partner/partner.entity.js');
-        const { Authority } = await import('../../authority/authority.entity.js');
-
-        const updates: any = {};
-        if (phone) updates.phone = phone.trim();
-        if (address) updates.address = address.trim();
-
-        // Update Distributor if user has DISTRIBUTOR role
+        tx.assign(person, updates);
+        const owner = { dni: person.dni, $or: [{ user: id }, { user: null }] };
         if (user.roles.includes(Role.DISTRIBUTOR)) {
-          const distributor = await em.findOne(Distributor, { dni });
-          if (distributor) {
-            em.assign(distributor, updates);
-            logger.info({ dni }, 'Updated Distributor personal info');
-          }
+          const { Distributor } = await import('../../distributor/distributor.entity.js');
+          const distributor = await tx.findOne(Distributor, owner);
+          if (distributor) tx.assign(distributor, updates);
         }
-
-        // Update Partner if user has PARTNER role
         if (user.roles.includes(Role.PARTNER)) {
-          const partner = await em.findOne(Partner, { dni });
-          if (partner) {
-            em.assign(partner, updates);
-            logger.info({ dni }, 'Updated Partner personal info');
-          }
+          const { Partner } = await import('../../partner/partner.entity.js');
+          const partner = await tx.findOne(Partner, owner);
+          if (partner) tx.assign(partner, updates);
         }
-
-        // Update Authority if user has AUTHORITY role
         if (user.roles.includes(Role.AUTHORITY)) {
-          const authority = await em.findOne(Authority, { dni });
-          if (authority) {
-            em.assign(authority, updates);
-            logger.info({ dni }, 'Updated Authority personal info');
-          }
+          const { Authority } = await import('../../authority/authority.entity.js');
+          const authority = await tx.findOne(Authority, owner);
+          if (authority) tx.assign(authority, updates);
         }
+        return { status: 'updated', profile: user.toDTO() } as const;
+      });
 
-        await em.flush();
+      if (outcome.status === 'missing') return ResponseUtil.notFound(res, 'User', id);
+      if (outcome.status === 'incomplete') {
+        return ResponseUtil.error(res, 'Profile must be completed first', 400);
       }
-
-      // ────────────────────────────────────────────────────────────────────
-      // Refresh user entity to ensure person data is up-to-date
-      // ────────────────────────────────────────────────────────────────────
-      await em.refresh(user);
-
-      // ────────────────────────────────────────────────────────────────────
-      // Return updated user profile
-      // ────────────────────────────────────────────────────────────────────
-      return ResponseUtil.success(
-        res,
-        'Personal information updated successfully',
-        user.toDTO()
-      );
+      return ResponseUtil.success(res, 'Personal information updated successfully', outcome.profile);
     } catch (err) {
-      logger.error({ err }, 'Error updating personal information');
-      return ResponseUtil.internalError(res, 'Error updating personal information', err);
+      next(err);
     }
   }
 }

@@ -2,7 +2,7 @@ services:
   - type: web
     name: tgs-backend
     runtime: node
-    buildCommand: pnpm install && pnpm build
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm build
     startCommand: pnpm start:prod
     dockerfilePath: ""
     envVars:

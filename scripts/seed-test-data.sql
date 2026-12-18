@@ -70,48 +70,48 @@ INSERT INTO products (description, detail, price, stock, is_illegal) VALUES
 -- ============================================================================
 INSERT INTO persons (id, dni, name, email, phone, address) VALUES
 -- Admin
-('01936e9f-3000-7000-8000-000000000001', '12345678', 'Thomas Michael Shelby', 'thomas.shelby@shelbyltd.co.uk', '+44-121-555-0001', '6 Watery Lane, Small Heath, Birmingham'),
+('01936e9f-3000-7000-8000-000000000001', '12345678', 'Thomas Michael Shelby', 'thomas.shelby@shelbyltd.co.uk.example.test', '+44-121-555-0001', '6 Watery Lane, Small Heath, Birmingham'),
 
 -- Partners
-('01936e9f-3000-7000-8000-000000000002', '23456789', 'Arthur Shelby Jr.', 'arthur.shelby@shelbyltd.co.uk', '+44-121-555-0002', '8 Watery Lane, Small Heath, Birmingham'),
-('01936e9f-3000-7000-8000-000000000003', '34567890', 'Elizabeth Gray', 'polly.gray@shelbyltd.co.uk', '+44-121-555-0003', '10 Watery Lane, Small Heath, Birmingham'),
+('01936e9f-3000-7000-8000-000000000002', '23456789', 'Arthur Shelby Jr.', 'arthur.shelby@shelbyltd.co.uk.example.test', '+44-121-555-0002', '8 Watery Lane, Small Heath, Birmingham'),
+('01936e9f-3000-7000-8000-000000000003', '34567890', 'Elizabeth Gray', 'polly.gray@shelbyltd.co.uk.example.test', '+44-121-555-0003', '10 Watery Lane, Small Heath, Birmingham'),
 
 -- Distributors
-('01936e9f-3000-7000-8000-000000000004', '45678901', 'John Shelby', 'john.shelby@shelbyltd.co.uk', '+44-121-555-0004', '12 Watery Lane, Small Heath, Birmingham'),
-('01936e9f-3000-7000-8000-000000000005', '56789012', 'Michael Gray', 'michael.gray@shelbyltd.co.uk', '+44-121-555-0005', '14 Watery Lane, Small Heath, Birmingham'),
-('01936e9f-3000-7000-8000-000000000006', '67890123', 'Isaiah Jesus', 'isaiah.jesus@shelbyltd.co.uk', '+44-121-555-0006', 'Charlie Strong Yard, Digbeth, Birmingham'),
+('01936e9f-3000-7000-8000-000000000004', '45678901', 'John Shelby', 'john.shelby@shelbyltd.co.uk.example.test', '+44-121-555-0004', '12 Watery Lane, Small Heath, Birmingham'),
+('01936e9f-3000-7000-8000-000000000005', '56789012', 'Michael Gray', 'michael.gray@shelbyltd.co.uk.example.test', '+44-121-555-0005', '14 Watery Lane, Small Heath, Birmingham'),
+('01936e9f-3000-7000-8000-000000000006', '67890123', 'Isaiah Jesus', 'isaiah.jesus@shelbyltd.co.uk.example.test', '+44-121-555-0006', 'Charlie Strong Yard, Digbeth, Birmingham'),
 
 -- Clients
-('01936e9f-3000-7000-8000-000000000007', '78901234', 'Alfie Solomons', 'alfie@solomonsltd.co.uk', '+44-20-555-0001', 'Camden Bakery, Camden Town, London'),
-('01936e9f-3000-7000-8000-000000000008', '89012345', 'Johnny Dogs', 'johnny@example.com', '+44-121-555-0008', '22 Garrison Lane, Birmingham'),
-('01936e9f-3000-7000-8000-000000000009', '90123456', 'Aberama Gold', 'aberama@goldltd.com', '+44-161-555-0001', 'Manchester Road, Manchester'),
+('01936e9f-3000-7000-8000-000000000007', '78901234', 'Alfie Solomons', 'alfie@solomonsltd.co.uk.example.test', '+44-20-555-0001', 'Camden Bakery, Camden Town, London'),
+('01936e9f-3000-7000-8000-000000000008', '89012345', 'Johnny Dogs', 'johnny@example.com.example.test', '+44-121-555-0008', '22 Garrison Lane, Birmingham'),
+('01936e9f-3000-7000-8000-000000000009', '90123456', 'Aberama Gold', 'aberama@goldltd.com.example.test', '+44-161-555-0001', 'Manchester Road, Manchester'),
 
 -- Authorities
-('01936e9f-3000-7000-8000-000000000010', '11223344', 'Chief Inspector Campbell', 'campbell@birminghampd.gov.uk', '+44-121-555-9001', 'Birmingham Police HQ'),
-('01936e9f-3000-7000-8000-000000000011', '22334455', 'Constable Moss', 'moss@birminghampd.gov.uk', '+44-121-555-9002', 'Small Heath Station'),
+('01936e9f-3000-7000-8000-000000000010', '11223344', 'Chief Inspector Campbell', 'campbell@birminghampd.gov.uk.example.test', '+44-121-555-9001', 'Birmingham Police HQ'),
+('01936e9f-3000-7000-8000-000000000011', '22334455', 'Constable Moss', 'moss@birminghampd.gov.uk.example.test', '+44-121-555-9002', 'Small Heath Station'),
 
 -- Additional Partners
-('01936e9f-3000-7000-8000-000000000020', '11111111', 'Ada Thorne', 'ada.thorne@shelbyltd.co.uk', '+44-121-555-0020', '16 Watery Lane, Small Heath, Birmingham'),
-('01936e9f-3000-7000-8000-000000000021', '22222222', 'Finn Shelby', 'finn.shelby@shelbyltd.co.uk', '+44-121-555-0021', '18 Watery Lane, Small Heath, Birmingham'),
+('01936e9f-3000-7000-8000-000000000020', '11111111', 'Ada Thorne', 'ada.thorne@shelbyltd.co.uk.example.test', '+44-121-555-0020', '16 Watery Lane, Small Heath, Birmingham'),
+('01936e9f-3000-7000-8000-000000000021', '22222222', 'Finn Shelby', 'finn.shelby@shelbyltd.co.uk.example.test', '+44-121-555-0021', '18 Watery Lane, Small Heath, Birmingham'),
 
 -- Additional Distributors
-('01936e9f-3000-7000-8000-000000000030', '33333333', 'Charlie Strong', 'charlie.strong@shelbyltd.co.uk', '+44-121-555-0030', 'Charlie Strong Yard, Birmingham'),
-('01936e9f-3000-7000-8000-000000000031', '44444444', 'Jeremiah Jesus', 'jeremiah.jesus@shelbyltd.co.uk', '+44-121-555-0031', 'Jesus Family Estate, Birmingham'),
-('01936e9f-3000-7000-8000-000000000032', '55555555', 'Billy Kitchen', 'billy.kitchen@shelbyltd.co.uk', '+44-121-555-0032', 'Garrison Pub, Small Heath'),
-('01936e9f-3000-7000-8000-000000000033', '66666666', 'Curly', 'curly@shelbyltd.co.uk', '+44-121-555-0033', 'Small Heath Stables, Birmingham'),
-('01936e9f-3000-7000-8000-000000000034', '77777777', 'Danny Whizz-Bang', 'danny.owen@shelbyltd.co.uk', '+44-121-555-0034', 'Garrison Lane, Birmingham'),
+('01936e9f-3000-7000-8000-000000000030', '33333333', 'Charlie Strong', 'charlie.strong@shelbyltd.co.uk.example.test', '+44-121-555-0030', 'Charlie Strong Yard, Birmingham'),
+('01936e9f-3000-7000-8000-000000000031', '44444444', 'Jeremiah Jesus', 'jeremiah.jesus@shelbyltd.co.uk.example.test', '+44-121-555-0031', 'Jesus Family Estate, Birmingham'),
+('01936e9f-3000-7000-8000-000000000032', '55555555', 'Billy Kitchen', 'billy.kitchen@shelbyltd.co.uk.example.test', '+44-121-555-0032', 'Garrison Pub, Small Heath'),
+('01936e9f-3000-7000-8000-000000000033', '66666666', 'Curly', 'curly@shelbyltd.co.uk.example.test', '+44-121-555-0033', 'Small Heath Stables, Birmingham'),
+('01936e9f-3000-7000-8000-000000000034', '77777777', 'Danny Whizz-Bang', 'danny.owen@shelbyltd.co.uk.example.test', '+44-121-555-0034', 'Garrison Lane, Birmingham'),
 
 -- Additional Clients
-('01936e9f-3000-7000-8000-000000000040', '88888888', 'Darby Sabini', 'darby@sabini.co.uk', '+44-20-555-0010', 'Clerkenwell, London'),
-('01936e9f-3000-7000-8000-000000000041', '99999999', 'Billy Kimber', 'billy@birminghamracecourse.co.uk', '+44-121-555-0041', 'Worcester Racecourse, Birmingham'),
-('01936e9f-3000-7000-8000-000000000042', '10101010', 'Luca Changretta', 'luca@changrettafamily.com', '+44-20-555-0012', 'Italian Quarter, London'),
-('01936e9f-3000-7000-8000-000000000043', '20202020', 'May Carleton', 'may@carletonestates.co.uk', '+44-1865-555-0001', 'Oxfordshire Estate'),
-('01936e9f-3000-7000-8000-000000000044', '30303030', 'Freddie Thorne', 'freddie.thorne@workers-union.co.uk', '+44-121-555-0044', 'Union Hall, Birmingham'),
+('01936e9f-3000-7000-8000-000000000040', '88888888', 'Darby Sabini', 'darby@sabini.co.uk.example.test', '+44-20-555-0010', 'Clerkenwell, London'),
+('01936e9f-3000-7000-8000-000000000041', '99999999', 'Billy Kimber', 'billy@birminghamracecourse.co.uk.example.test', '+44-121-555-0041', 'Worcester Racecourse, Birmingham'),
+('01936e9f-3000-7000-8000-000000000042', '10101010', 'Luca Changretta', 'luca@changrettafamily.com.example.test', '+44-20-555-0012', 'Italian Quarter, London'),
+('01936e9f-3000-7000-8000-000000000043', '20202020', 'May Carleton', 'may@carletonestates.co.uk.example.test', '+44-1865-555-0001', 'Oxfordshire Estate'),
+('01936e9f-3000-7000-8000-000000000044', '30303030', 'Freddie Thorne', 'freddie.thorne@workers-union.co.uk.example.test', '+44-121-555-0044', 'Union Hall, Birmingham'),
 
 -- Additional Authorities
-('01936e9f-3000-7000-8000-000000000050', '40404040', 'Major Chester Campbell', 'major.campbell@specialbranch.gov.uk', '+44-20-555-9010', 'Scotland Yard, London'),
-('01936e9f-3000-7000-8000-000000000051', '50505050', 'Sergeant Thorne', 'sgt.thorne@birminghampd.gov.uk', '+44-121-555-9003', 'Digbeth Station'),
-('01936e9f-3000-7000-8000-000000000052', '60606060', 'Inspector Davies', 'insp.davies@birminghampd.gov.uk', '+44-121-555-9004', 'Aston Police Station');
+('01936e9f-3000-7000-8000-000000000050', '40404040', 'Major Chester Campbell', 'major.campbell@specialbranch.gov.uk.example.test', '+44-20-555-9010', 'Scotland Yard, London'),
+('01936e9f-3000-7000-8000-000000000051', '50505050', 'Sergeant Thorne', 'sgt.thorne@birminghampd.gov.uk.example.test', '+44-121-555-9003', 'Digbeth Station'),
+('01936e9f-3000-7000-8000-000000000052', '60606060', 'Inspector Davies', 'insp.davies@birminghampd.gov.uk.example.test', '+44-121-555-9004', 'Aston Police Station');
 
 -- ============================================================================
 -- 4. USUARIOS BASE
@@ -121,79 +121,79 @@ INSERT INTO persons (id, dni, name, email, phone, address) VALUES
 
 INSERT INTO users (id, username, email, password, roles, is_active, is_verified, email_verified, profile_completeness, last_login_at, created_at, updated_at, person_id) VALUES
 -- ADMIN (Thomas Shelby) - Todos los usuarios tienen rol USER + su rol específico
-('01936e9f-2000-7000-8000-000000000001', 'thomas.shelby', 'thomas.shelby@shelbyltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","ADMIN"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000001'),
+('01936e9f-2000-7000-8000-000000000001', 'thomas.shelby', 'thomas.shelby@shelbyltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","ADMIN"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000001'),
 
 -- PARTNERS (Socios del consejo Shelby)
-('01936e9f-2000-7000-8000-000000000002', 'arthur.shelby', 'arthur.shelby@shelbyltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","PARTNER"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000002'),
-('01936e9f-2000-7000-8000-000000000003', 'polly.gray', 'polly.gray@shelbyltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","PARTNER"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000003'),
+('01936e9f-2000-7000-8000-000000000002', 'arthur.shelby', 'arthur.shelby@shelbyltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","PARTNER"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000002'),
+('01936e9f-2000-7000-8000-000000000003', 'polly.gray', 'polly.gray@shelbyltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","PARTNER"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000003'),
 
 -- DISTRIBUTORS (Distribuidores)
-('01936e9f-2000-7000-8000-000000000004', 'john.shelby', 'john.shelby@shelbyltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000004'),
-('01936e9f-2000-7000-8000-000000000005', 'michael.gray', 'michael.gray@shelbyltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000005'),
-('01936e9f-2000-7000-8000-000000000006', 'isaiah.jesus', 'isaiah.jesus@shelbyltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000006'),
+('01936e9f-2000-7000-8000-000000000004', 'john.shelby', 'john.shelby@shelbyltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000004'),
+('01936e9f-2000-7000-8000-000000000005', 'michael.gray', 'michael.gray@shelbyltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000005'),
+('01936e9f-2000-7000-8000-000000000006', 'isaiah.jesus', 'isaiah.jesus@shelbyltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000006'),
 
 -- CLIENTS (Clientes verificados)
-('01936e9f-2000-7000-8000-000000000007', 'alfie.solomons', 'alfie@solomonsltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000007'),
-('01936e9f-2000-7000-8000-000000000008', 'johnny.dogs', 'johnny@example.com', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000008'),
-('01936e9f-2000-7000-8000-000000000009', 'aberama.gold', 'aberama@goldltd.com', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000009'),
+('01936e9f-2000-7000-8000-000000000007', 'alfie.solomons', 'alfie@solomonsltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000007'),
+('01936e9f-2000-7000-8000-000000000008', 'johnny.dogs', 'johnny@example.com.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000008'),
+('01936e9f-2000-7000-8000-000000000009', 'aberama.gold', 'aberama@goldltd.com.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000009'),
 
 -- AUTHORITIES (Autoridades corruptas)
-('01936e9f-2000-7000-8000-000000000010', 'insp.campbell', 'campbell@birminghampd.gov.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","AUTHORITY"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000010'),
-('01936e9f-2000-7000-8000-000000000011', 'moss.officer', 'moss@birminghampd.gov.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","AUTHORITY"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000011'),
+('01936e9f-2000-7000-8000-000000000010', 'insp.campbell', 'campbell@birminghampd.gov.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","AUTHORITY"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000010'),
+('01936e9f-2000-7000-8000-000000000011', 'moss.officer', 'moss@birminghampd.gov.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","AUTHORITY"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000011'),
 
 -- USER sin verificar (para pruebas de flujo de verificación)
-('01936e9f-2000-7000-8000-000000000012', 'new.user', 'newuser@example.com', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER"}', true, false, false, 25, NULL, NOW(), NOW(), NULL),
+('01936e9f-2000-7000-8000-000000000012', 'new.user', 'newuser@example.com.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER"}', true, false, false, 25, NULL, NOW(), NOW(), NULL),
 
 -- Additional PARTNERS
-('01936e9f-2000-7000-8000-000000000020', 'ada.thorne', 'ada.thorne@shelbyltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","PARTNER"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000020'),
-('01936e9f-2000-7000-8000-000000000021', 'finn.shelby', 'finn.shelby@shelbyltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","PARTNER"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000021'),
+('01936e9f-2000-7000-8000-000000000020', 'ada.thorne', 'ada.thorne@shelbyltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","PARTNER"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000020'),
+('01936e9f-2000-7000-8000-000000000021', 'finn.shelby', 'finn.shelby@shelbyltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","PARTNER"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000021'),
 
 -- Additional DISTRIBUTORS
-('01936e9f-2000-7000-8000-000000000030', 'charlie.strong', 'charlie.strong@shelbyltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000030'),
-('01936e9f-2000-7000-8000-000000000031', 'jeremiah.jesus', 'jeremiah.jesus@shelbyltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000031'),
-('01936e9f-2000-7000-8000-000000000032', 'billy.kitchen', 'billy.kitchen@shelbyltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000032'),
-('01936e9f-2000-7000-8000-000000000033', 'curly', 'curly@shelbyltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000033'),
-('01936e9f-2000-7000-8000-000000000034', 'danny.owen', 'danny.owen@shelbyltd.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000034'),
+('01936e9f-2000-7000-8000-000000000030', 'charlie.strong', 'charlie.strong@shelbyltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000030'),
+('01936e9f-2000-7000-8000-000000000031', 'jeremiah.jesus', 'jeremiah.jesus@shelbyltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000031'),
+('01936e9f-2000-7000-8000-000000000032', 'billy.kitchen', 'billy.kitchen@shelbyltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000032'),
+('01936e9f-2000-7000-8000-000000000033', 'curly', 'curly@shelbyltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000033'),
+('01936e9f-2000-7000-8000-000000000034', 'danny.owen', 'danny.owen@shelbyltd.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","DISTRIBUTOR"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000034'),
 
 -- Additional CLIENTS
-('01936e9f-2000-7000-8000-000000000040', 'darby.sabini', 'darby@sabini.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000040'),
-('01936e9f-2000-7000-8000-000000000041', 'billy.kimber', 'billy@birminghamracecourse.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000041'),
-('01936e9f-2000-7000-8000-000000000042', 'luca.changretta', 'luca@changrettafamily.com', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000042'),
-('01936e9f-2000-7000-8000-000000000043', 'may.carleton', 'may@carletonestates.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000043'),
-('01936e9f-2000-7000-8000-000000000044', 'freddie.thorne', 'freddie.thorne@workers-union.co.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000044'),
+('01936e9f-2000-7000-8000-000000000040', 'darby.sabini', 'darby@sabini.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000040'),
+('01936e9f-2000-7000-8000-000000000041', 'billy.kimber', 'billy@birminghamracecourse.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000041'),
+('01936e9f-2000-7000-8000-000000000042', 'luca.changretta', 'luca@changrettafamily.com.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000042'),
+('01936e9f-2000-7000-8000-000000000043', 'may.carleton', 'may@carletonestates.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000043'),
+('01936e9f-2000-7000-8000-000000000044', 'freddie.thorne', 'freddie.thorne@workers-union.co.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","CLIENT"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000044'),
 
 -- Additional AUTHORITIES
-('01936e9f-2000-7000-8000-000000000050', 'major.campbell', 'major.campbell@specialbranch.gov.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","AUTHORITY"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000050'),
-('01936e9f-2000-7000-8000-000000000051', 'sgt.thorne', 'sgt.thorne@birminghampd.gov.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","AUTHORITY"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000051'),
-('01936e9f-2000-7000-8000-000000000052', 'insp.davies', 'insp.davies@birminghampd.gov.uk', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","AUTHORITY"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000052');
+('01936e9f-2000-7000-8000-000000000050', 'major.campbell', 'major.campbell@specialbranch.gov.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","AUTHORITY"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000050'),
+('01936e9f-2000-7000-8000-000000000051', 'sgt.thorne', 'sgt.thorne@birminghampd.gov.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","AUTHORITY"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000051'),
+('01936e9f-2000-7000-8000-000000000052', 'insp.davies', 'insp.davies@birminghampd.gov.uk.example.test', '$argon2id$v=19$m=65536,t=3,p=4$CiYgB2Ywbm6Wv5LqMsJWog$TgWwOtJyK0TR03HZNG4QeoJuuPIfgBO1RJx5Ex8wqNw', '{"USER","AUTHORITY"}', true, true, true, 100, NOW(), NOW(), NOW(), '01936e9f-3000-7000-8000-000000000052');
 
 -- ============================================================================
 -- 5. ADMINS (Entidad Admin separada)
 -- ============================================================================
 INSERT INTO admins (id, dni, name, email, phone, address, user_id, department) VALUES
-('01936e9f-3000-7000-8000-000000000001', '12345678', 'Thomas Michael Shelby', 'thomas.shelby@shelbyltd.co.uk', '+44-121-555-0001', '6 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000001', 'Operations');
+('01936e9f-3000-7000-8000-000000000001', '12345678', 'Thomas Michael Shelby', 'thomas.shelby@shelbyltd.co.uk.example.test', '+44-121-555-0001', '6 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000001', 'Operations');
 
 -- ============================================================================
 -- 6. PARTNERS (Socios)
 -- ============================================================================
 INSERT INTO partners (id, dni, name, email, phone, address, user_id) VALUES
-('01936e9f-3000-7000-8000-000000000002', '23456789', 'Arthur Shelby Jr.', 'arthur.shelby@shelbyltd.co.uk', '+44-121-555-0002', '8 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000002'),
-('01936e9f-3000-7000-8000-000000000003', '34567890', 'Elizabeth Gray', 'polly.gray@shelbyltd.co.uk', '+44-121-555-0003', '10 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000003'),
-('01936e9f-3000-7000-8000-000000000020', '11111111', 'Ada Thorne', 'ada.thorne@shelbyltd.co.uk', '+44-121-555-0020', '16 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000020'),
-('01936e9f-3000-7000-8000-000000000021', '22222222', 'Finn Shelby', 'finn.shelby@shelbyltd.co.uk', '+44-121-555-0021', '18 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000021');
+('01936e9f-3000-7000-8000-000000000002', '23456789', 'Arthur Shelby Jr.', 'arthur.shelby@shelbyltd.co.uk.example.test', '+44-121-555-0002', '8 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000002'),
+('01936e9f-3000-7000-8000-000000000003', '34567890', 'Elizabeth Gray', 'polly.gray@shelbyltd.co.uk.example.test', '+44-121-555-0003', '10 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000003'),
+('01936e9f-3000-7000-8000-000000000020', '11111111', 'Ada Thorne', 'ada.thorne@shelbyltd.co.uk.example.test', '+44-121-555-0020', '16 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000020'),
+('01936e9f-3000-7000-8000-000000000021', '22222222', 'Finn Shelby', 'finn.shelby@shelbyltd.co.uk.example.test', '+44-121-555-0021', '18 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000021');
 
 -- ============================================================================
 -- 7. DISTRIBUTORS (Distribuidores)
 -- ============================================================================
 INSERT INTO distributors (id, dni, name, email, phone, address, user_id, zone_id) VALUES
-('01936e9f-3000-7000-8000-000000000004', '45678901', 'John Shelby', 'john.shelby@shelbyltd.co.uk', '+44-121-555-0004', '12 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000004', 1),
-('01936e9f-3000-7000-8000-000000000005', '56789012', 'Michael Gray', 'michael.gray@shelbyltd.co.uk', '+44-121-555-0005', '14 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000005', 2),
-('01936e9f-3000-7000-8000-000000000006', '67890123', 'Isaiah Jesus', 'isaiah.jesus@shelbyltd.co.uk', '+44-121-555-0006', 'Charlie Strong Yard, Digbeth, Birmingham', '01936e9f-2000-7000-8000-000000000006', 3),
-('01936e9f-3000-7000-8000-000000000030', '33333333', 'Charlie Strong', 'charlie.strong@shelbyltd.co.uk', '+44-121-555-0030', 'Charlie Strong Yard, Birmingham', '01936e9f-2000-7000-8000-000000000030', 4),
-('01936e9f-3000-7000-8000-000000000031', '44444444', 'Jeremiah Jesus', 'jeremiah.jesus@shelbyltd.co.uk', '+44-121-555-0031', 'Jesus Family Estate, Birmingham', '01936e9f-2000-7000-8000-000000000031', 6),
-('01936e9f-3000-7000-8000-000000000032', '55555555', 'Billy Kitchen', 'billy.kitchen@shelbyltd.co.uk', '+44-121-555-0032', 'Garrison Pub, Small Heath', '01936e9f-2000-7000-8000-000000000032', 7),
-('01936e9f-3000-7000-8000-000000000033', '66666666', 'Curly', 'curly@shelbyltd.co.uk', '+44-121-555-0033', 'Small Heath Stables, Birmingham', '01936e9f-2000-7000-8000-000000000033', 9),
-('01936e9f-3000-7000-8000-000000000034', '77777777', 'Danny Whizz-Bang', 'danny.owen@shelbyltd.co.uk', '+44-121-555-0034', 'Garrison Lane, Birmingham', '01936e9f-2000-7000-8000-000000000034', 12);
+('01936e9f-3000-7000-8000-000000000004', '45678901', 'John Shelby', 'john.shelby@shelbyltd.co.uk.example.test', '+44-121-555-0004', '12 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000004', 1),
+('01936e9f-3000-7000-8000-000000000005', '56789012', 'Michael Gray', 'michael.gray@shelbyltd.co.uk.example.test', '+44-121-555-0005', '14 Watery Lane, Small Heath, Birmingham', '01936e9f-2000-7000-8000-000000000005', 2),
+('01936e9f-3000-7000-8000-000000000006', '67890123', 'Isaiah Jesus', 'isaiah.jesus@shelbyltd.co.uk.example.test', '+44-121-555-0006', 'Charlie Strong Yard, Digbeth, Birmingham', '01936e9f-2000-7000-8000-000000000006', 3),
+('01936e9f-3000-7000-8000-000000000030', '33333333', 'Charlie Strong', 'charlie.strong@shelbyltd.co.uk.example.test', '+44-121-555-0030', 'Charlie Strong Yard, Birmingham', '01936e9f-2000-7000-8000-000000000030', 4),
+('01936e9f-3000-7000-8000-000000000031', '44444444', 'Jeremiah Jesus', 'jeremiah.jesus@shelbyltd.co.uk.example.test', '+44-121-555-0031', 'Jesus Family Estate, Birmingham', '01936e9f-2000-7000-8000-000000000031', 6),
+('01936e9f-3000-7000-8000-000000000032', '55555555', 'Billy Kitchen', 'billy.kitchen@shelbyltd.co.uk.example.test', '+44-121-555-0032', 'Garrison Pub, Small Heath', '01936e9f-2000-7000-8000-000000000032', 7),
+('01936e9f-3000-7000-8000-000000000033', '66666666', 'Curly', 'curly@shelbyltd.co.uk.example.test', '+44-121-555-0033', 'Small Heath Stables, Birmingham', '01936e9f-2000-7000-8000-000000000033', 9),
+('01936e9f-3000-7000-8000-000000000034', '77777777', 'Danny Whizz-Bang', 'danny.owen@shelbyltd.co.uk.example.test', '+44-121-555-0034', 'Garrison Lane, Birmingham', '01936e9f-2000-7000-8000-000000000034', 12);
 
 -- Relación Distributors <-> Products (ManyToMany)
 INSERT INTO distributors_products (distributor_id, product_id) VALUES
@@ -253,24 +253,24 @@ INSERT INTO distributors_products (distributor_id, product_id) VALUES
 -- 8. CLIENTS (Clientes)
 -- ============================================================================
 INSERT INTO clients (id, dni, name, email, phone, address, user_id) VALUES
-('01936e9f-3000-7000-8000-000000000007', '78901234', 'Alfie Solomons', 'alfie@solomonsltd.co.uk', '+44-20-555-0001', 'Camden Bakery, Camden Town, London', '01936e9f-2000-7000-8000-000000000007'),
-('01936e9f-3000-7000-8000-000000000008', '89012345', 'Johnny Dogs', 'johnny@example.com', '+44-121-555-0008', '22 Garrison Lane, Birmingham', '01936e9f-2000-7000-8000-000000000008'),
-('01936e9f-3000-7000-8000-000000000009', '90123456', 'Aberama Gold', 'aberama@goldltd.com', '+44-161-555-0001', 'Manchester Road, Manchester', '01936e9f-2000-7000-8000-000000000009'),
-('01936e9f-3000-7000-8000-000000000040', '88888888', 'Darby Sabini', 'darby@sabini.co.uk', '+44-20-555-0010', 'Clerkenwell, London', '01936e9f-2000-7000-8000-000000000040'),
-('01936e9f-3000-7000-8000-000000000041', '99999999', 'Billy Kimber', 'billy@birminghamracecourse.co.uk', '+44-121-555-0041', 'Worcester Racecourse, Birmingham', '01936e9f-2000-7000-8000-000000000041'),
-('01936e9f-3000-7000-8000-000000000042', '10101010', 'Luca Changretta', 'luca@changrettafamily.com', '+44-20-555-0012', 'Italian Quarter, London', '01936e9f-2000-7000-8000-000000000042'),
-('01936e9f-3000-7000-8000-000000000043', '20202020', 'May Carleton', 'may@carletonestates.co.uk', '+44-1865-555-0001', 'Oxfordshire Estate', '01936e9f-2000-7000-8000-000000000043'),
-('01936e9f-3000-7000-8000-000000000044', '30303030', 'Freddie Thorne', 'freddie.thorne@workers-union.co.uk', '+44-121-555-0044', 'Union Hall, Birmingham', '01936e9f-2000-7000-8000-000000000044');
+('01936e9f-3000-7000-8000-000000000007', '78901234', 'Alfie Solomons', 'alfie@solomonsltd.co.uk.example.test', '+44-20-555-0001', 'Camden Bakery, Camden Town, London', '01936e9f-2000-7000-8000-000000000007'),
+('01936e9f-3000-7000-8000-000000000008', '89012345', 'Johnny Dogs', 'johnny@example.com.example.test', '+44-121-555-0008', '22 Garrison Lane, Birmingham', '01936e9f-2000-7000-8000-000000000008'),
+('01936e9f-3000-7000-8000-000000000009', '90123456', 'Aberama Gold', 'aberama@goldltd.com.example.test', '+44-161-555-0001', 'Manchester Road, Manchester', '01936e9f-2000-7000-8000-000000000009'),
+('01936e9f-3000-7000-8000-000000000040', '88888888', 'Darby Sabini', 'darby@sabini.co.uk.example.test', '+44-20-555-0010', 'Clerkenwell, London', '01936e9f-2000-7000-8000-000000000040'),
+('01936e9f-3000-7000-8000-000000000041', '99999999', 'Billy Kimber', 'billy@birminghamracecourse.co.uk.example.test', '+44-121-555-0041', 'Worcester Racecourse, Birmingham', '01936e9f-2000-7000-8000-000000000041'),
+('01936e9f-3000-7000-8000-000000000042', '10101010', 'Luca Changretta', 'luca@changrettafamily.com.example.test', '+44-20-555-0012', 'Italian Quarter, London', '01936e9f-2000-7000-8000-000000000042'),
+('01936e9f-3000-7000-8000-000000000043', '20202020', 'May Carleton', 'may@carletonestates.co.uk.example.test', '+44-1865-555-0001', 'Oxfordshire Estate', '01936e9f-2000-7000-8000-000000000043'),
+('01936e9f-3000-7000-8000-000000000044', '30303030', 'Freddie Thorne', 'freddie.thorne@workers-union.co.uk.example.test', '+44-121-555-0044', 'Union Hall, Birmingham', '01936e9f-2000-7000-8000-000000000044');
 
 -- ============================================================================
 -- 9. AUTHORITIES (Autoridades)
 -- ============================================================================
 INSERT INTO authorities (id, dni, name, email, phone, address, user_id, rank, zone_id) VALUES
-('01936e9f-3000-7000-8000-000000000010', '11223344', 'Chief Inspector Campbell', 'campbell@birminghampd.gov.uk', '+44-121-555-9001', 'Birmingham Police HQ', '01936e9f-2000-7000-8000-000000000010', 3, 1),
-('01936e9f-3000-7000-8000-000000000011', '22334455', 'Constable Moss', 'moss@birminghampd.gov.uk', '+44-121-555-9002', 'Small Heath Station', '01936e9f-2000-7000-8000-000000000011', 1, 2),
-('01936e9f-3000-7000-8000-000000000050', '40404040', 'Major Chester Campbell', 'major.campbell@specialbranch.gov.uk', '+44-20-555-9010', 'Scotland Yard, London', '01936e9f-2000-7000-8000-000000000050', 3, 2),
-('01936e9f-3000-7000-8000-000000000051', '50505050', 'Sergeant Thorne', 'sgt.thorne@birminghampd.gov.uk', '+44-121-555-9003', 'Digbeth Station', '01936e9f-2000-7000-8000-000000000051', 2, 3),
-('01936e9f-3000-7000-8000-000000000052', '60606060', 'Inspector Davies', 'insp.davies@birminghampd.gov.uk', '+44-121-555-9004', 'Aston Police Station', '01936e9f-2000-7000-8000-000000000052', 3, 6);
+('01936e9f-3000-7000-8000-000000000010', '11223344', 'Chief Inspector Campbell', 'campbell@birminghampd.gov.uk.example.test', '+44-121-555-9001', 'Birmingham Police HQ', '01936e9f-2000-7000-8000-000000000010', 3, 1),
+('01936e9f-3000-7000-8000-000000000011', '22334455', 'Constable Moss', 'moss@birminghampd.gov.uk.example.test', '+44-121-555-9002', 'Small Heath Station', '01936e9f-2000-7000-8000-000000000011', 1, 2),
+('01936e9f-3000-7000-8000-000000000050', '40404040', 'Major Chester Campbell', 'major.campbell@specialbranch.gov.uk.example.test', '+44-20-555-9010', 'Scotland Yard, London', '01936e9f-2000-7000-8000-000000000050', 3, 2),
+('01936e9f-3000-7000-8000-000000000051', '50505050', 'Sergeant Thorne', 'sgt.thorne@birminghampd.gov.uk.example.test', '+44-121-555-9003', 'Digbeth Station', '01936e9f-2000-7000-8000-000000000051', 2, 3),
+('01936e9f-3000-7000-8000-000000000052', '60606060', 'Inspector Davies', 'insp.davies@birminghampd.gov.uk.example.test', '+44-121-555-9004', 'Aston Police Station', '01936e9f-2000-7000-8000-000000000052', 3, 6);
 
 -- ============================================================================
 -- 10. VENTAS (Sales)
@@ -487,43 +487,43 @@ INSERT INTO clandestine_agreements (shelby_council_id, admin_id, authority_id, a
 -- Usuarios de prueba (todos con password: "password123"):
 --
 -- ADMIN:
---   - username: thomas.shelby | email: thomas.shelby@shelbyltd.co.uk
+--   - username: thomas.shelby | email: thomas.shelby@shelbyltd.co.uk.example.test
 --
 -- PARTNERS (4 socios):
---   - username: arthur.shelby | email: arthur.shelby@shelbyltd.co.uk
---   - username: polly.gray | email: polly.gray@shelbyltd.co.uk
---   - username: ada.thorne | email: ada.thorne@shelbyltd.co.uk
---   - username: finn.shelby | email: finn.shelby@shelbyltd.co.uk
+--   - username: arthur.shelby | email: arthur.shelby@shelbyltd.co.uk.example.test
+--   - username: polly.gray | email: polly.gray@shelbyltd.co.uk.example.test
+--   - username: ada.thorne | email: ada.thorne@shelbyltd.co.uk.example.test
+--   - username: finn.shelby | email: finn.shelby@shelbyltd.co.uk.example.test
 --
 -- DISTRIBUTORS (8 distribuidores):
---   - username: john.shelby | email: john.shelby@shelbyltd.co.uk
---   - username: michael.gray | email: michael.gray@shelbyltd.co.uk
---   - username: isaiah.jesus | email: isaiah.jesus@shelbyltd.co.uk
---   - username: charlie.strong | email: charlie.strong@shelbyltd.co.uk
---   - username: jeremiah.jesus | email: jeremiah.jesus@shelbyltd.co.uk
---   - username: billy.kitchen | email: billy.kitchen@shelbyltd.co.uk
---   - username: curly | email: curly@shelbyltd.co.uk
---   - username: danny.owen | email: danny.owen@shelbyltd.co.uk
+--   - username: john.shelby | email: john.shelby@shelbyltd.co.uk.example.test
+--   - username: michael.gray | email: michael.gray@shelbyltd.co.uk.example.test
+--   - username: isaiah.jesus | email: isaiah.jesus@shelbyltd.co.uk.example.test
+--   - username: charlie.strong | email: charlie.strong@shelbyltd.co.uk.example.test
+--   - username: jeremiah.jesus | email: jeremiah.jesus@shelbyltd.co.uk.example.test
+--   - username: billy.kitchen | email: billy.kitchen@shelbyltd.co.uk.example.test
+--   - username: curly | email: curly@shelbyltd.co.uk.example.test
+--   - username: danny.owen | email: danny.owen@shelbyltd.co.uk.example.test
 --
 -- CLIENTS (8 clientes):
---   - username: alfie.solomons | email: alfie@solomonsltd.co.uk
---   - username: johnny.dogs | email: johnny@example.com
---   - username: aberama.gold | email: aberama@goldltd.com
---   - username: darby.sabini | email: darby@sabini.co.uk
---   - username: billy.kimber | email: billy@birminghamracecourse.co.uk
---   - username: luca.changretta | email: luca@changrettafamily.com
---   - username: may.carleton | email: may@carletonestates.co.uk
---   - username: freddie.thorne | email: freddie.thorne@workers-union.co.uk
+--   - username: alfie.solomons | email: alfie@solomonsltd.co.uk.example.test
+--   - username: johnny.dogs | email: johnny@example.com.example.test
+--   - username: aberama.gold | email: aberama@goldltd.com.example.test
+--   - username: darby.sabini | email: darby@sabini.co.uk.example.test
+--   - username: billy.kimber | email: billy@birminghamracecourse.co.uk.example.test
+--   - username: luca.changretta | email: luca@changrettafamily.com.example.test
+--   - username: may.carleton | email: may@carletonestates.co.uk.example.test
+--   - username: freddie.thorne | email: freddie.thorne@workers-union.co.uk.example.test
 --
 -- AUTHORITIES (5 autoridades):
---   - username: insp.campbell | email: campbell@birminghampd.gov.uk
---   - username: moss.officer | email: moss@birminghampd.gov.uk
---   - username: major.campbell | email: major.campbell@specialbranch.gov.uk
---   - username: sgt.thorne | email: sgt.thorne@birminghampd.gov.uk
---   - username: insp.davies | email: insp.davies@birminghampd.gov.uk
+--   - username: insp.campbell | email: campbell@birminghampd.gov.uk.example.test
+--   - username: moss.officer | email: moss@birminghampd.gov.uk.example.test
+--   - username: major.campbell | email: major.campbell@specialbranch.gov.uk.example.test
+--   - username: sgt.thorne | email: sgt.thorne@birminghampd.gov.uk.example.test
+--   - username: insp.davies | email: insp.davies@birminghampd.gov.uk.example.test
 --
 -- USER NO VERIFICADO (para probar flujo de verificación):
---   - username: new.user | email: newuser@example.com
+--   - username: new.user | email: newuser@example.com.example.test
 --
 -- RESUMEN DE DATOS:
 --   - Zonas: 15 (Birmingham y otras ciudades)
