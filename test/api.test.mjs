@@ -8,8 +8,9 @@ const admin = await login('thomas.shelby');
 const client = await login('alfie.solomons');
 
 const stockOf = async (id) => (await db.query('SELECT stock FROM products WHERE id = $1', [id])).rows[0].stock;
-const buy = (details, distributorDni = '45678901') =>
-  call('/api/sales', { method: 'POST', as: client, body: { distributorDni, detail: 'Test order', details } });
+const order = (as, body) =>
+  call('/api/sales', { method: 'POST', as, body: { detail: 'Test order', ...body } });
+const buy = (details, distributorDni = '45678901', as = client) => order(as, { distributorDni, details });
 
 test('health check answers', async () => {
   const res = await call('/health');
@@ -83,7 +84,13 @@ describe('authentication and roles', () => {
     assert.equal(publicCatalog.status, 200);
     assert.ok(publicCatalog.body.data.every(product => !Object.hasOwn(product, 'distributors')));
     const adminCatalog = await call('/api/products', { as: admin });
-    assert.ok(adminCatalog.body.data.some(product => product.distributors?.length));
+    const adminOffers = adminCatalog.body.data.flatMap(product => product.distributors);
+    assert.ok(adminOffers.some(offer => offer.dni && offer.publicId));
+    const buyerCatalog = await call('/api/products', { as: client });
+    assert.equal(buyerCatalog.status, 200);
+    const buyerOffers = buyerCatalog.body.data.flatMap(product => product.distributors);
+    assert.ok(buyerOffers.length > 0);
+    assert.ok(buyerOffers.every(offer => offer.publicId && !Object.hasOwn(offer, 'dni')));
 
     for (const directory of ['/api/distributors', '/api/partners']) {
       assert.equal((await call(directory)).status, 401);
@@ -180,14 +187,89 @@ describe('authentication and roles', () => {
       await db.query("UPDATE users SET roles = $1 WHERE username = 'michael.gray'", [rows[0].roles]);
     }
   });
+});
 
-  test('a distributor only sees their own sales', async () => {
-    const distributor = await login('michael.gray');
-    const res = await call('/api/sales?limit=100', { as: distributor });
-    const { rows } = await db.query(`SELECT count(*)::int AS n FROM sales s JOIN distributors d ON d.id = s.distributor_id WHERE d.dni = '56789012'`);
-    assert.ok(rows[0].n > 0);
-    assert.equal(res.body.meta.total, rows[0].n);
-    assert.ok(res.body.data.every((s) => s.distributor.dni === '56789012'));
+describe('sales permissions', () => {
+  const ids = rows => rows.map(row => row.id).sort((a, b) => a - b);
+
+  for (const [username, relation] of [
+    ['john.shelby', 'distributor'], ['michael.gray', 'distributor'],
+    ['insp.campbell', 'authority'], ['moss.officer', 'authority'],
+  ]) {
+    test(`${username} sees the same scope on list, search, details and totals`, async () => {
+      const as = await login(username);
+      const { rows } = await db.query(`SELECT s.id, s.sale_amount::float AS amount, d.name AS seller,
+        du.username AS distributor, au.username AS authority FROM sales s
+        JOIN distributors d ON d.id = s.distributor_id JOIN users du ON du.id = d.user_id
+        LEFT JOIN authorities a ON a.id = s.authority_id LEFT JOIN users au ON au.id = a.user_id`);
+      const own = rows.filter(row => row[relation] === username);
+      const outside = rows.find(row => row[relation] !== username);
+      assert.ok(own.length && outside);
+      const list = await call('/api/sales?limit=100', { as });
+      assert.equal(list.status, 200);
+      assert.equal(list.body.meta.total, own.length);
+      assert.deepEqual(ids(list.body.data), ids(own));
+      assert.ok(list.body.data.every(s => s.distributor.dni && !s.distributor.email && !s.client.phone));
+      const search = await call('/api/sales/search?by=distributor&q=Michael&limit=100', { as });
+      assert.equal(search.status, 200);
+      const matching = own.filter(row => row.seller.includes('Michael'));
+      assert.equal(search.body.meta.total, matching.length);
+      assert.deepEqual(ids(search.body.data), ids(matching));
+      assert.equal((await call('/api/sales/' + own[0].id, { as })).status, 200);
+      assert.equal((await call('/api/sales/' + outside.id, { as })).status, 404);
+      const summary = await call('/api/sales/summary', { as });
+      assert.equal(summary.status, 200);
+      assert.equal(summary.body.data.data.reduce((a, b) => a + b, 0), own.reduce((sum, s) => sum + s.amount, 0));
+    });
+  }
+
+  test('a linked partner can review all sales, but an operational role still narrows access', async () => {
+    const as = await login('arthur.shelby');
+    const all = await call('/api/sales?limit=100', { as: admin });
+    const reviewed = await call('/api/sales/search?limit=100', { as });
+    assert.equal(reviewed.status, 200);
+    assert.deepEqual(ids(reviewed.body.data), ids(all.body.data));
+    const distributor = await login('john.shelby');
+    const { rows: [original] } = await db.query("SELECT roles FROM users WHERE username = 'john.shelby'");
+    await db.query("UPDATE users SET roles = array_append(roles, 'PARTNER') WHERE username = 'john.shelby'");
+    try {
+      const limited = await call('/api/sales?limit=100', { as: distributor });
+      assert.equal(limited.status, 200);
+      assert.ok(limited.body.data.length && limited.body.data.every(sale => sale.distributor.dni === '45678901'));
+    } finally {
+      await db.query("UPDATE users SET roles = $1 WHERE username = 'john.shelby'", [original.roles]);
+    }
+  });
+
+  for (const [username, table] of [
+    ['john.shelby', 'distributors'], ['insp.campbell', 'authorities'], ['arthur.shelby', 'partners'],
+  ]) {
+    test(`${username} needs a linked profile even when the email matches`, async () => {
+      const as = await login(username);
+      const { rows: [user] } = await db.query('SELECT id FROM users WHERE username = $1', [username]);
+      const { rows: [profile] } = await db.query(`UPDATE ${table} SET user_id = NULL WHERE user_id = $1 RETURNING id`, [user.id]);
+      try {
+        for (const path of ['', '/search?by=distributor&q=John', '/summary', '/1']) {
+          assert.equal((await call('/api/sales' + path, { as })).status, 403);
+        }
+      } finally {
+        await db.query(`UPDATE ${table} SET user_id = $1 WHERE id = $2`, [user.id, profile.id]);
+      }
+    });
+  }
+
+  test('buyers see their own history without staff fields', async () => {
+    const { rows } = await db.query(`SELECT s.id FROM sales s JOIN clients c ON c.id = s.client_id
+      JOIN users u ON u.id = c.user_id WHERE u.username = 'alfie.solomons'`);
+    const purchases = await call('/api/sales/my-purchases', { as: client });
+    assert.equal(purchases.status, 200);
+    assert.ok(rows.length > 0);
+    assert.deepEqual(ids(purchases.body.data), ids(rows));
+    for (const sale of purchases.body.data) {
+      assert.equal(sale.authority, null);
+      assert.deepEqual(Object.keys(sale.client), ['name']);
+      assert.deepEqual(Object.keys(sale.distributor).sort(), ['name', 'publicId', 'zone']);
+    }
   });
 });
 
@@ -271,8 +353,18 @@ describe('price per distributor', () => {
   });
 
   test('a sale charges the price of its distributor, and keeps it', async () => {
-    const john = await buy([{ productId: 1, quantity: 2 }], JOHN);
+    await setPrice(52.5);
+    const catalog = await call('/api/products?limit=100', { as: client });
+    const offer = catalog.body.data.find(p => p.id === 1).distributors.find(d => d.name === 'John Shelby');
+    assert.ok(offer.publicId && !Object.hasOwn(offer, 'dni'));
+    assert.equal(offer.price, 52.5);
+    const john = await order(client, {
+      distributorId: offer.publicId, amount: 1, details: [{ productId: 1, quantity: 2, price: 0.5 }],
+    });
     const charlie = await buy([{ productId: 1, quantity: 2 }], CHARLIE);
+    assert.equal(john.status, 201);
+    assert.equal(john.body.data.distributor.publicId, offer.publicId);
+    assert.equal(Object.hasOwn(john.body.data.distributor, 'dni'), false);
     assert.equal(john.body.data.amount, 105);
     assert.equal(charlie.body.data.amount, 90);
 
@@ -286,11 +378,18 @@ describe('price per distributor', () => {
   });
 
   test('editing the products of a distributor keeps the prices already set', async () => {
+    const { rows } = await db.query(`SELECT product_id FROM distributors_products dp
+      JOIN distributors d ON d.id = dp.distributor_id WHERE d.dni = $1`, [JOHN]);
+    const previous = rows.map(row => row.product_id);
+    const assign = productsIds => call(`/api/distributors/${JOHN}`, { method: 'PATCH', as: admin, body: { productsIds } });
     await setPrice(52.5);
-    const res = await call(`/api/distributors/${JOHN}`, { method: 'PATCH', as: admin, body: { productsIds: [1, 2, 3] } });
-    assert.equal(res.status, 200);
-    assert.equal(pricesOf(await listed())[JOHN], 52.5);
-    await setPrice(null);
+    try {
+      assert.equal((await assign([...previous, 3])).status, 200);
+      assert.equal(pricesOf(await listed())[JOHN], 52.5);
+    } finally {
+      assert.equal((await assign(previous)).status, 200);
+      await setPrice(null);
+    }
   });
 
   test('distributors can only change their own', async () => {
@@ -308,6 +407,71 @@ describe('price per distributor', () => {
 });
 
 describe('sales', () => {
+  const state = async () => (await db.query(`SELECT
+    (SELECT sum(stock) FROM products) AS stock,
+    (SELECT count(*) FROM sales) AS sales,
+    (SELECT count(*) FROM sale_details) AS details,
+    (SELECT count(*) FROM bribes) AS bribes`)).rows[0];
+
+  test('requires exactly one distributor identifier and an existing offer for every line', async () => {
+    const before = await state();
+    const { rows: [john] } = await db.query("SELECT id FROM distributors WHERE dni = '45678901'");
+    const details = [{ productId: 1, quantity: 1 }];
+    for (const identifiers of [{}, { distributorId: 'invalid' }, { distributorDni: '45678901', distributorId: john.id }]) {
+      assert.equal((await order(client, { ...identifiers, details })).status, 400);
+    }
+    const missing = await order(client, {
+      distributorId: john.id, details: [...details, { productId: 5, quantity: 1 }],
+    });
+    assert.equal(missing.status, 400);
+    assert.deepEqual(await state(), before);
+  });
+
+  test('only administrators and the assigned seller can record a purchase for another buyer', async () => {
+    const seller = await login('john.shelby');
+    const partner = await login('arthur.shelby');
+    const body = { clientDni: '89012345', distributorDni: '45678901', details: [{ productId: 1, quantity: 1 }] };
+    const before = await state();
+    assert.equal((await order(client, body)).status, 403);
+    assert.equal((await order(partner, body)).status, 403);
+    assert.equal((await order(seller, { ...body, distributorDni: '33333333' })).status, 403);
+    assert.deepEqual(await state(), before);
+    for (const as of [seller, admin]) {
+      const sale = await order(as, body);
+      assert.equal(sale.status, 201);
+      assert.equal(sale.body.data.client.dni, body.clientDni);
+    }
+    const { rows: [john] } = await db.query("SELECT roles FROM users WHERE username = 'john.shelby'");
+    assert.equal(john.roles.includes('CLIENT'), false);
+  });
+
+  test('aggregates repeated lines and enforces quantity and amount limits before changing stock', async () => {
+    const before = await stockOf(1);
+    const combined = await buy([{ productId: 1, quantity: 1 }, { productId: 1, quantity: 2 }]);
+    assert.equal(combined.status, 201);
+    assert.equal(combined.body.data.amount, 3 * 45);
+    assert.equal(combined.body.data.details.length, 1);
+    assert.equal(await stockOf(1), before - 3);
+    const price = value => db.query(`UPDATE distributors_products SET price = $1
+      WHERE distributor_id = (SELECT id FROM distributors WHERE dni = '45678901') AND product_id = 14`, [value]);
+    await price(100000);
+    try {
+      const snapshot = await state();
+      const excessive = await buy([{ productId: 14, quantity: 10, price: 1 }, { productId: 1, quantity: 1 }]);
+      assert.equal(excessive.status, 400);
+      assert.equal(excessive.body.code, 'VALIDATION_ERROR');
+      const repeated = await buy([{ productId: 1, quantity: 600 }, { productId: 1, quantity: 401 }]);
+      assert.equal(repeated.status, 400);
+      assert.match(repeated.body.message, /1000/);
+      assert.deepEqual(await state(), snapshot);
+      const atLimit = await buy([{ productId: 14, quantity: 10 }]);
+      assert.equal(atLimit.status, 201);
+      assert.equal(atLimit.body.data.amount, 1_000_000);
+    } finally {
+      await price(null);
+    }
+  });
+
   test('the summary adds up every sale', async () => {
     const res = await call('/api/sales/summary', { as: admin });
     const { rows } = await db.query('SELECT sum(sale_amount)::float AS total FROM sales');
@@ -318,9 +482,9 @@ describe('sales', () => {
 
   test('a sale charges the products and takes them out of stock', async () => {
     const before = await stockOf(1);
-    const res = await buy([{ productId: 1, quantity: 2 }, { productId: 3, quantity: 1 }]);
+    const res = await buy([{ productId: 1, quantity: 2 }, { productId: 2, quantity: 1 }]);
     assert.equal(res.status, 201);
-    assert.equal(res.body.data.amount, 2 * 45 + 35);
+    assert.equal(res.body.data.amount, 2 * 45 + 65);
     assert.equal(await stockOf(1), before - 2);
   });
 
@@ -333,15 +497,18 @@ describe('sales', () => {
   });
 
   test('if one line has no stock, nothing is sold', async () => {
-    const before = await stockOf(2);
-    const res = await buy([{ productId: 2, quantity: 1 }, { productId: 17, quantity: 999 }]);
+    const before = await stockOf(1);
+    const res = await buy([{ productId: 1, quantity: 1 }, { productId: 2, quantity: 999 }]);
     assert.equal(res.status, 400);
-    assert.equal(await stockOf(2), before);
+    assert.equal(await stockOf(1), before);
   });
 
   test('two buyers cannot get the last unit', async () => {
+    const johnny = await login('johnny.dogs');
     await db.query('UPDATE products SET stock = 1 WHERE id = 5');
-    const results = await Promise.all(Array.from({ length: 5 }, () => buy([{ productId: 5, quantity: 1 }])));
+    const results = await Promise.all([client, johnny, client, johnny, client].map(
+      buyer => buy([{ productId: 5, quantity: 1 }], '67890123', buyer),
+    ));
     assert.deepEqual(results.map((r) => r.status).sort(), [201, 400, 400, 400, 400]);
     assert.equal(await stockOf(5), 0);
   });

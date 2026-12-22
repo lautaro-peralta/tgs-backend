@@ -22,7 +22,7 @@ Usá un PostgreSQL aislado poblado con los datos ficticios del repositorio. Las
 credenciales documentadas del seed sirven para pruebas locales. El entorno
 acordado para una evaluación debe usar credenciales propias y excluir datos
 personales reales. Configurá `JWT_SECRET` con un secreto aleatorio y
-`EMAIL_VERIFICATION_REQUIRED=true` si el entorno prueba el envío de correo.
+`EMAIL_VERIFICATION_REQUIRED=true` en producción.
 
 Ejecutá `pnpm test` con un PostgreSQL local. Las pruebas comprueban autenticación,
 roles vigentes, escrituras desde el navegador, privacidad de catálogos,
@@ -30,3 +30,35 @@ diagnóstico restringido y renovación concurrente. Ejecutá `pnpm audit --prod`
 sobre el lockfile de la versión a evaluar. Consultá el repositorio
 [GarrSYS](https://github.com/lautaro-peralta/garrsys) para el canal de reporte y la
 revisión de seguridad y privacidad de la entrega.
+
+## Permisos de venta
+
+La lista, búsqueda, detalle y resumen aplican el mismo alcance. Un administrador
+ve todas las ventas. Un socio con perfil vinculado ve el conjunto para su revisión
+mensual. Si el socio también es autoridad o distribuidor, se aplica el alcance
+operativo. Un perfil operativo faltante deniega el acceso. La compra personal
+usa la identidad de la sesión. Solo el administrador o el distribuidor de la venta
+pueden operar para otro cliente.
+
+La tienda envía `distributorId` con el `publicId` del catálogo. Para gestión y
+compatibilidad se admite `distributorDni` como alternativa. El servidor exige
+una oferta por producto, toma el precio de esa oferta, hereda el precio base si
+es nulo y valida el total antes de comprometer stock y comisiones.
+
+## Actualización de una base existente
+
+1. Respaldá la base y probá la restauración en un entorno aislado. Pausá las
+   escrituras y la emisión de enlaces durante el cambio.
+2. Aplicá en orden los scripts SQL `add-distributor-price.sql`,
+   `add-auth-recovery.sql` y `harden-email-verification.sql` en `scripts/`.
+   El último vincula solicitudes heredadas válidas con su cuenta y sustituye
+   los tokens legibles por sus hashes. La versión anterior no reconoce esos hashes.
+3. Desplegá con los [controles de producción](03-ENVIRONMENT-CONFIG.md), verificá
+   inicio, renovación, permisos, correo y cierre de sesión. Reanudá el tráfico
+   tras comprobar que los clientes utilizan la nueva versión. Para revertir
+   el cambio, restaurá la versión compatible y el respaldo antes de aceptar
+   nuevas escrituras.
+4. El recolector diario depura sesiones y solicitudes vencidas. Solo elimina
+   altas pendientes marcadas explícitamente, sin actividad ni perfil, tras
+   siete días con verificación obligatoria. Las cuentas previas se conservan.
+   Configurá acceso, rotación y retención de la salida estándar en el proveedor.

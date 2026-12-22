@@ -26,8 +26,6 @@ export const errorHandler = (
       requestId,
       route: req.route?.path,
       method: req.method,
-      userAgent: req.get('User-Agent'),
-      ip: req.ip,
     },
     `Error in ${req.method}`
   );
@@ -127,10 +125,9 @@ export const queryValidationErrorHandler = (
 
   logger.warn(
     {
-      errors,
+      count: errors.length,
       requestId,
       route: req.route?.path,
-      query: req.query,
     },
     'Query parameter validation failed'
   );
@@ -157,11 +154,10 @@ export const bodyValidationErrorHandler = (
 
   logger.warn(
     {
-      errors,
+      count: errors.length,
       requestId,
       route: req.route?.path,
       method: req.method,
-      body: req.body,
     },
     'Request body validation failed'
   );
@@ -190,7 +186,6 @@ export const authenticationErrorHandler = (
       requestId,
       route: req.route?.path,
       method: req.method,
-      userAgent: req.get('User-Agent'),
     },
     'Authentication failed'
   );

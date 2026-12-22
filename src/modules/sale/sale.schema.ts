@@ -7,8 +7,6 @@ import {
   textSearchSchema,
   dateSearchSchema,
   dniSchema,
-  descriptionSchema,
-  moneySchema,
   quantitySchema,
 } from '../../shared/schemas/common.schema.js';
 
@@ -75,7 +73,8 @@ export const createSaleSchema = z.object({
    * The DNI of the distributor handling the sale.
    * Must follow official Argentine DNI format.
    */
-  distributorDni: dniSchema,
+  distributorDni: dniSchema.optional(),
+  distributorId: z.uuid().optional(),
 
   /**
    * The detail/description of the sale.
@@ -137,4 +136,9 @@ export const createSaleSchema = z.object({
         path: ['name'],
       }
     ),
-});
+}).refine(
+  data => (data.distributorId !== undefined) !== (data.distributorDni !== undefined),
+  { path: ['distributorId'], message: 'Provide either distributorId or distributorDni' }
+);
+
+export type CreateSale = z.infer<typeof createSaleSchema>;

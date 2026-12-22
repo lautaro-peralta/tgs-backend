@@ -156,6 +156,7 @@ export async function searchEntityWithPagination<T extends { toDTO?: () => any }
   options: {
     entityName: string;
     em: EntityManager;
+    serialize?: (item: T) => unknown;
     searchFields?: string | string[]; // Fields for text search
     buildFilters: (query: any) => FilterQuery<T>;
     populate?: Populate<T, string>;
@@ -236,7 +237,9 @@ export async function searchEntityWithPagination<T extends { toDTO?: () => any }
     return ResponseUtil.successList(
       res,
       message,
-      results.map((item) => (hasToDTO(item) ? item.toDTO() : item)),
+      results.map((item) => options.serialize
+        ? options.serialize(item)
+        : (hasToDTO(item) ? item.toDTO() : item)),
       {
         page: pageNum,
         limit: limitNum,

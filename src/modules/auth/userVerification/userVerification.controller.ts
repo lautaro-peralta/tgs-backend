@@ -3,20 +3,22 @@
 // ============================================================================
 
 import { Request, Response } from 'express';
-import { SqlEntityManager } from '@mikro-orm/postgresql';
 import { orm } from '../../../shared/db/orm.js';
 import { ResponseUtil } from '../../../shared/utils/response.util.js';
-import { validateQueryParams } from '../../../shared/middleware/validation.middleware.js';
 import logger from '../../../shared/utils/logger.js';
 import { UserVerification, UserVerificationStatus } from './userVerification.entity.js';
 import { emailService } from '../../../shared/services/email.service.js';
 import { cacheService } from '../../../shared/services/cache.service.js';
 import { User, Role } from '../user/user.entity.js';
+import { hashToken } from '../auth.session.js';
 import { BasePersonEntity } from '../../../shared/base.person.entity.js';
 import { env } from '../../../config/env.js';
 import { sendNotificationToUser } from '../../notification/notification.controller.js';
 import { NotificationType } from '../../notification/notification.entity.js';
-import { routeParam } from '../../../shared/utils/route-param.util.js';
+
+function reviewCooldownKey(email: string) {
+  return `user_verification_request:${hashToken(email)}`;
+}
 
 /**
  * Controller for handling user verification requests
@@ -37,22 +39,18 @@ export class UserVerificationController {
 
     try {
       // Email is already validated by Zod schema
-      const { email } = req.body;
+      const { email } = res.locals.validated.body;
 
       // ────────────────────────────────────────────────────────────────────
       // 1. Verify that the user has their email verified
       // ────────────────────────────────────────────────────────────────────
-      const user = await em.findOne(User, { email });
+      const user = await em.findOne(User, { id: req.user!.id, email, isActive: true });
       if (!user) {
         return ResponseUtil.notFound(res, 'User', email);
       }
 
       if (!user.emailVerified) {
-        logger.warn({
-          email,
-          userId: user.id,
-          emailVerified: user.emailVerified
-        }, 'Attempt to request user verification without verified email');
+        logger.warn('Attempt to request user verification without verified email');
 
         return ResponseUtil.error(
           res,
@@ -68,10 +66,12 @@ export class UserVerificationController {
         );
       }
 
+      if (user.isVerified) return ResponseUtil.conflict(res, 'This account is already verified');
+
       // ────────────────────────────────────────────────────────────────────
       // 2. Verify that user's personal information exists
       // ────────────────────────────────────────────────────────────────────
-      const person = await em.findOne('BasePersonEntity', { email });
+      const person = await em.findOne(BasePersonEntity, { email });
       if (!person) {
         return ResponseUtil.notFound(res, 'Person', email);
       }
@@ -108,11 +108,7 @@ export class UserVerificationController {
       // Check if user has exceeded maximum attempts
       const maxAttempts = 3;
       if (totalPreviousAttempts >= maxAttempts) {
-        logger.warn({
-          email,
-          totalPreviousAttempts,
-          maxAttempts
-        }, 'User has exceeded maximum verification attempts');
+        logger.warn('User has exceeded maximum verification attempts');
 
         return ResponseUtil.error(
           res,
@@ -135,12 +131,7 @@ export class UserVerificationController {
       em.persist(verification);
       await em.flush();
 
-      logger.info({
-        email,
-        verificationId: verification.id,
-        previousAttempts: totalPreviousAttempts,
-        attemptsLeft: maxAttempts - totalPreviousAttempts
-      }, 'New verification request created with accumulated attempts');
+      logger.info('New verification request created with accumulated attempts');
 
       // ────────────────────────────────────────────────────────────────────
       // Crear notificaciones para todos los admins
@@ -152,49 +143,40 @@ export class UserVerificationController {
         });
 
         // Crear una notificación para cada admin
-        const personData = person as any;
         for (const admin of adminUsers) {
           await sendNotificationToUser({
             userId: admin.id,
             type: NotificationType.SYSTEM,
             title: 'Nueva solicitud de verificación de usuario',
-            message: `${personData.name} (${email}) ha solicitado la verificación de su cuenta.`,
+            message: `${person.name} (${email}) ha solicitado la verificación de su cuenta.`,
             relatedEntityId: verification.id.toString(),
             relatedEntityType: 'user-verification',
             metadata: {
               userEmail: email,
-              userName: personData.name,
+              userName: person.name,
               requestedAt: new Date().toISOString(),
             },
           });
         }
 
-        logger.info({
-          email,
-          verificationId: verification.id,
-          adminCount: adminUsers.length
-        }, 'Admin notifications created for user verification request');
+        logger.info('Admin notifications created for user verification request');
 
       } catch (notifError) {
-        logger.error({ err: notifError }, 'Error creating admin notifications for user verification request');
+        logger.error('Error creating admin notifications for user verification request');
         // Don't fail the request if notification fails
       }
 
       // Enviar email de notificación al usuario
-      const emailSent = await emailService.sendVerificationEmail(
-        email,
-        verification.token,
-        (person as any).name
-      );
+      const emailSent = await emailService.sendProfileReviewEmail(email);
 
       if (!emailSent) {
-        logger.warn({ email }, 'Failed to send verification notification email');
+        logger.warn('Failed to send verification notification email');
         // Don't fail the request if email cannot be sent
       }
 
       // Cache the request to prevent spam
       await cacheService.set(
-        `user_verification_request:${email}`,
+        reviewCooldownKey(email),
         { requested: true, timestamp: Date.now() },
         15 * 60 // 15 minutes cooldown
       );
@@ -207,7 +189,7 @@ export class UserVerificationController {
       });
 
     } catch (error) {
-      logger.error({ err: error }, 'Error requesting user verification');
+      logger.error('Error requesting user verification');
       return ResponseUtil.internalError(res, 'Error requesting user verification', error);
     }
   }
@@ -220,10 +202,10 @@ export class UserVerificationController {
 
     try {
       // Email is already validated by Zod schema
-      const { email } = req.body;
+      const { email } = res.locals.validated.body;
 
       // Check resend cooldown
-      const cooldownKey = `user_verification_request:${email}`;
+      const cooldownKey = reviewCooldownKey(email);
       const cooldownData = await cacheService.get(cooldownKey);
 
       if (cooldownData) {
@@ -231,7 +213,7 @@ export class UserVerificationController {
       }
 
       // Find user's personal information
-      const person = await em.findOne('BasePersonEntity', { email });
+      const person = await em.findOne(BasePersonEntity, { email });
       if (!person) {
         return ResponseUtil.notFound(res, 'Person', email);
       }
@@ -244,11 +226,7 @@ export class UserVerificationController {
 
       if (verification && verification.isValid()) {
         // Resend existing notification
-        const emailSent = await emailService.sendVerificationEmail(
-          email,
-          verification.token,
-          (person as any).name
-        );
+        const emailSent = await emailService.sendProfileReviewEmail(email);
 
         if (emailSent) {
           // Update cooldown
@@ -264,7 +242,7 @@ export class UserVerificationController {
       }
 
     } catch (error) {
-      logger.error({ err: error }, 'Error resending verification request');
+      logger.error('Error resending verification request');
       return ResponseUtil.internalError(res, 'Error resending verification request', error);
     }
   }
@@ -277,7 +255,7 @@ export class UserVerificationController {
 
     try {
       // Email is already validated by Zod schema
-      const email = routeParam(req.params.email);
+      const { email } = res.locals.validated.params;
 
       // Find verifications for this email
       const verifications = await em.find(UserVerification, { email }, {
@@ -302,7 +280,7 @@ export class UserVerificationController {
       });
 
     } catch (error) {
-      logger.error({ err: error }, 'Error getting user verification status');
+      logger.error('Error getting user verification status');
       return ResponseUtil.internalError(res, 'Error getting user verification status', error);
     }
   }
@@ -315,7 +293,7 @@ export class UserVerificationController {
 
     try {
       // Email is already validated by Zod schema
-      const email = routeParam(req.params.email);
+      const { email } = res.locals.validated.params;
 
       // Find pending verification
       const verification = await em.findOne(UserVerification, {
@@ -332,12 +310,12 @@ export class UserVerificationController {
       await em.flush();
 
       // Clear cooldown cache
-      await cacheService.delete(`user_verification_request:${email}`);
+      await cacheService.delete(reviewCooldownKey(email));
 
       return ResponseUtil.success(res, 'User verification request cancelled successfully');
 
     } catch (error) {
-      logger.error({ err: error }, 'Error cancelling user verification');
+      logger.error('Error cancelling user verification');
       return ResponseUtil.internalError(res, 'Error cancelling user verification', error);
     }
   }
@@ -349,7 +327,7 @@ export class UserVerificationController {
     const em = orm.em.fork();
 
     try {
-      const { status, page = 1, limit = 10 } = req.query;
+      const { status, page = 1, limit = 10 } = res.locals.validated.query;
 
       const statusFilter = status ? (Array.isArray(status) ? status[0] : status) : undefined;
       const verifications = statusFilter
@@ -368,7 +346,7 @@ export class UserVerificationController {
         ? await em.count(UserVerification, { status: statusFilter as UserVerificationStatus })
         : await em.count(UserVerification);
 
-      const result = verifications.map((v: any) => v.toDTO());
+      const result = verifications.map(v => v.toDTO());
 
       return ResponseUtil.success(res, 'User verifications retrieved successfully', result, 200, {
         total,
@@ -379,7 +357,7 @@ export class UserVerificationController {
       });
 
     } catch (error) {
-      logger.error({ err: error }, 'Error getting all user verifications');
+      logger.error('Error getting all user verifications');
       return ResponseUtil.internalError(res, 'Error getting user verifications', error);
     }
   }
@@ -403,7 +381,7 @@ export class UserVerificationController {
 
     try {
       // Email is already validated by Zod schema
-      const email = routeParam(req.params.email);
+      const { email } = res.locals.validated.params;
 
       // ────────────────────────────────────────────────────────────────────
       // 1. Find the pending verification request
@@ -423,7 +401,7 @@ export class UserVerificationController {
       const user = await em.findOne(User, { email });
 
       if (!user) {
-        logger.warn({ email }, 'Verification request without associated User');
+        logger.warn('Verification request without associated User');
         return ResponseUtil.error(
           res,
           'No user account found for this email',
@@ -435,7 +413,7 @@ export class UserVerificationController {
       // 3. VALIDATION: Verify that the user is not already verified
       // ────────────────────────────────────────────────────────────────────
       if (user.isVerified) {
-        logger.warn({ email, userId: user.id }, 'Attempt to verify already verified user');
+        logger.warn('Attempt to verify already verified user');
         return ResponseUtil.error(
           res,
           'This user is already verified',
@@ -447,11 +425,7 @@ export class UserVerificationController {
       // 3.5. VALIDATION: Verify that email is verified (if required)
       // ────────────────────────────────────────────────────────────────────
       if (env.EMAIL_VERIFICATION_REQUIRED && !user.emailVerified) {
-        logger.warn({
-          email,
-          userId: user.id,
-          emailVerified: user.emailVerified
-        }, 'Attempt to verify user without verified email');
+        logger.warn('Attempt to verify user without verified email');
 
         return ResponseUtil.error(
           res,
@@ -469,11 +443,7 @@ export class UserVerificationController {
 
       // Log if we are in demo mode
       if (!env.EMAIL_VERIFICATION_REQUIRED && !user.emailVerified) {
-        logger.info({
-          email,
-          userId: user.id,
-          mode: 'demo'
-        }, 'Approving user verification without email verification (demo mode)');
+        logger.info('Approving user verification without email verification (demo mode)');
       }
 
       // ────────────────────────────────────────────────────────────────────
@@ -482,7 +452,7 @@ export class UserVerificationController {
       const person = await em.findOne(BasePersonEntity, { email });
 
       if (!person) {
-        logger.warn({ email }, 'Verification request without personal information');
+        logger.warn('Verification request without personal information');
         return ResponseUtil.error(
           res,
           'User must have complete personal information before verification',
@@ -499,14 +469,7 @@ export class UserVerificationController {
       });
 
       if (duplicateDNI) {
-        logger.error(
-          {
-            email,
-            dni: person.dni,
-            duplicateEmail: duplicateDNI.email
-          },
-          'Duplicate DNI detected during verification'
-        );
+        logger.error('Duplicate DNI detected during verification');
 
         // Automatically cancel the verification
         verification.cancel();
@@ -514,12 +477,12 @@ export class UserVerificationController {
 
         return ResponseUtil.error(
           res,
-          `A user with DNI ${person.dni} already exists (email: ${duplicateDNI.email})`,
+          'This DNI is already registered',
           409,
           [
             {
               field: 'dni',
-              message: `DNI ${person.dni} is already registered`,
+              message: 'DNI is already registered',
               code: 'DUPLICATE_DNI'
             }
           ]
@@ -536,14 +499,7 @@ export class UserVerificationController {
       });
 
       if (duplicateVerifiedUser) {
-        logger.error(
-          { 
-            email, 
-            userId: user.id,
-            duplicateUserId: duplicateVerifiedUser.id
-          }, 
-          'Another verified user with this email already exists'
-        );
+        logger.error('Another verified user with this email already exists');
 
         return ResponseUtil.error(
           res,
@@ -587,8 +543,8 @@ export class UserVerificationController {
       // ────────────────────────────────────────────────────────────────────
       // 12. Invalidar cache relacionado
       // ────────────────────────────────────────────────────────────────────
-      await cacheService.invalidateUserCache(person.dni);
-      await cacheService.delete(`user_verification_request:${email}`);
+      await cacheService.invalidateUserCache(user.id);
+      await cacheService.delete(reviewCooldownKey(email));
 
       // ────────────────────────────────────────────────────────────────────
       // 13. Crear notificación para el usuario
@@ -607,19 +563,11 @@ export class UserVerificationController {
           },
         });
       } catch (notifError) {
-        logger.error({ err: notifError }, 'Error creating notification for user verification approval');
+        logger.error('Error creating notification for user verification approval');
         // Don't fail the request if notification fails
       }
 
-      logger.info(
-        {
-          email,
-          userId: user.id,
-          dni: person.dni,
-          profileCompleteness: user.profileCompleteness
-        },
-        'User verification approved successfully'
-      );
+      logger.info('User verification approved successfully');
 
       return ResponseUtil.success(res, 'User verification approved successfully', {
         email: verification.email,
@@ -633,7 +581,7 @@ export class UserVerificationController {
       });
 
     } catch (error) {
-      logger.error({ err: error }, 'Error approving user verification');
+      logger.error('Error approving user verification');
       return ResponseUtil.internalError(res, 'Error approving user verification', error);
     }
   }
@@ -650,8 +598,8 @@ export class UserVerificationController {
 
     try {
       // Email is already validated by Zod schema
-      const email = routeParam(req.params.email);
-      const { reason } = req.body; // Motivo opcional del rechazo
+      const { email } = res.locals.validated.params;
+      const { reason } = res.locals.validated.body; // Motivo opcional del rechazo
 
       // ────────────────────────────────────────────────────────────────────
       // 1. Find pending verification request
@@ -682,7 +630,7 @@ export class UserVerificationController {
       // 3. Clear cooldown cache to allow new request (only if not expired)
       // ────────────────────────────────────────────────────────────────────
       if (verification.status !== UserVerificationStatus.EXPIRED) {
-        await cacheService.delete(`user_verification_request:${email}`);
+        await cacheService.delete(reviewCooldownKey(email));
       }
 
       // ────────────────────────────────────────────────────────────────────
@@ -706,7 +654,7 @@ export class UserVerificationController {
             },
           });
         } catch (notifError) {
-          logger.error({ err: notifError }, 'Error creating notification for user verification rejection');
+          logger.error('Error creating notification for user verification rejection');
           // Don't fail the request if notification fails
         }
       }
@@ -723,27 +671,21 @@ export class UserVerificationController {
             reason,
             attemptsLeft
           );
-          logger.info({ email, attemptsLeft }, 'Rejection email sent successfully');
+          logger.info('Rejection email sent successfully');
         } catch (emailError) {
-          logger.error({ err: emailError }, 'Error sending rejection email');
+          logger.error('Error sending rejection email');
           // Don't fail the request if email fails
         }
       }
 
-      logger.info({
-        email,
-        reason,
-        attempts: verification.attempts,
-        maxAttempts: verification.maxAttempts,
-        status: verification.status
-      }, 'User verification rejected by admin');
+      logger.info('User verification rejected by admin');
 
       return ResponseUtil.success(res, 'User verification rejected successfully', {
         data: verification.toDTO(),
       });
 
     } catch (error) {
-      logger.error({ err: error }, 'Error rejecting user verification');
+      logger.error('Error rejecting user verification');
       return ResponseUtil.internalError(res, 'Error rejecting user verification', error);
     }
   }

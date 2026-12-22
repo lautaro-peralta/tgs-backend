@@ -158,7 +158,6 @@ app.use((req, res, next) => {
         route: req.route ? req.baseUrl + req.route.path : undefined,
         status: res.statusCode,
         duration: `${duration}ms`,
-        userAgent: req.get('User-Agent'),
       },
       `${req.method} - ${res.statusCode} (${duration}ms)`
     );

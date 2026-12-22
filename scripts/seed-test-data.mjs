@@ -29,8 +29,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 // Configuración de la base de datos PostgreSQL
-// El host es fijo a propósito: el script vacía todas las tablas antes de cargar
-// los datos, así que nunca tiene que poder apuntar a una base remota.
+// Solo se admiten bases locales y nombres reservados para demostraciones.
 const DB_CONFIG = {
   host: 'localhost',
   port: Number(process.env.DB_PORT ?? 5432),
@@ -41,8 +40,11 @@ const DB_CONFIG = {
 
 const [mode, credentialsPath] = process.argv.slice(2);
 const evaluation = mode === '--evaluation';
-if (mode && (!evaluation || !credentialsPath || !isAbsolute(credentialsPath) ||
-    !/^[a-z0-9_]+_evaluation$/.test(DB_CONFIG.database))) {
+const resetDemo = mode === '--reset-demo';
+const targetAllowed = evaluation
+  ? credentialsPath && isAbsolute(credentialsPath) && /^[a-z0-9_]+_evaluation$/.test(DB_CONFIG.database)
+  : (!mode || resetDemo) && DB_CONFIG.database === 'tpdesarrollo';
+if (process.env.NODE_ENV === 'production' || !targetAllowed) {
   console.error('Uso: DB_NAME=garrsys_evaluation pnpm seed --evaluation /ruta/privada/credenciales.json');
   process.exit(1);
 }
@@ -65,12 +67,15 @@ async function loadTestData() {
     // Ejecutar el script SQL
     console.log('🚀 Cargando datos de prueba...\n');
     await client.query('BEGIN');
-    if (evaluation) {
-      await client.query('LOCK TABLE users, products IN ACCESS EXCLUSIVE MODE');
+    // Never truncate a target implicitly, even with an empty users table.
+    await client.query('LOCK TABLE users, products, zones IN ACCESS EXCLUSIVE MODE');
+    if (resetDemo) {
+      await client.query('TRUNCATE TABLE bribes, sale_details, sales, clandestine_agreements, monthly_reviews, consejos_shelby, strategic_decisions_socios, strategic_decisions, topics, distributors_products, distributors, clients, authorities, partners, admins, role_requests, user_verifications, email_verifications, refresh_tokens, users, persons, products, zones RESTART IDENTITY CASCADE');
+    } else {
       const { rows: [state] } = await client.query(
-        'SELECT EXISTS (SELECT FROM users UNION ALL SELECT FROM products) AS has_data',
+        'SELECT EXISTS (SELECT FROM users UNION ALL SELECT FROM products UNION ALL SELECT FROM zones) AS has_data',
       );
-      if (state.has_data) throw new Error('La base de evaluación debe estar vacía.');
+      if (state.has_data) throw new Error('La carga inicial requiere una base local vacía.');
     }
     await client.query(sqlContent);
     if (evaluation) {
@@ -134,6 +139,7 @@ async function loadTestData() {
     console.log('   - insp.campbell, moss.officer, major.campbell, sgt.thorne, insp.davies\n');
 
   } catch (error) {
+    if (!committed) await client.query('ROLLBACK').catch(() => {});
     if (savedCredentials && !committed) await unlink(credentialsPath);
     console.error('\n❌ Error al cargar datos de prueba:');
 
@@ -151,16 +157,8 @@ async function loadTestData() {
       console.error('   Espera a que el backend cree las tablas, luego ejecuta este script.\n');
     } else if (error.code === '23505') {
       console.error('   ⚠️  Los datos ya existen en la base de datos (duplicate key).');
-      console.error('   ℹ️  Si querés recargar, primero borra los datos o recrea la BD:\n');
-      console.error('       cd infra');
-      console.error('       docker-compose down -v');
-      console.error('       docker-compose up -d');
-      console.error('       cd ../apps/backend');
-      console.error('       pnpm start:dev (espera que cree tablas)');
-      console.error('       node scripts/seed-test-data.mjs\n');
     } else {
-      console.error('   ', error.message);
-      console.error('\nStack trace:', error.stack);
+      console.error(error.code ?? error.message);
     }
 
     process.exitCode = 1;

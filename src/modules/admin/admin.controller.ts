@@ -94,7 +94,7 @@ export class AdminController {
         });
         
         if (!user) {
-          logger.warn({ dni: validatedData.dni }, '⚠️ User not found for admin creation');
+          logger.warn('⚠️ User not found for admin creation');
           throw new Error('USER_NOT_FOUND');
         }
 
@@ -122,7 +122,7 @@ export class AdminController {
             address: validatedData.address ?? '-',
           });
           txEm.persist(basePerson);
-          logger.info({ dni: validatedData.dni }, '📝 Created new BasePersonEntity');
+          logger.info('📝 Created new BasePersonEntity');
         }
 
         // Create admin
@@ -136,7 +136,7 @@ export class AdminController {
         });
 
         txEm.persist(admin);
-        logger.info({ dni: admin.dni }, '✅ Admin record created');
+        logger.info('✅ Admin record created');
 
         // 5️⃣ ⭐ ADD ADMIN ROLE to user (THE CRITICAL FIX)
         if (!user.roles.includes(Role.ADMIN)) {
@@ -160,7 +160,7 @@ export class AdminController {
         responseData
       );
     } catch (err: any) {
-      logger.error({ err, dni: validatedData.dni }, '❌ Error creating admin');
+      logger.error({ err }, '❌ Error creating admin');
       if (err.message === 'ADMIN_ALREADY_EXISTS') {
         return ResponseUtil.conflict(res, 'An admin with that DNI already exists.', 'dni');
       }
@@ -252,7 +252,7 @@ export class AdminController {
 
       await em.flush();
 
-      logger.info({ dni: admin.dni }, '✅ Admin updated');
+      logger.info('✅ Admin updated');
 
       return ResponseUtil.updated(res, 'Admin updated successfully', admin.toDTO());
     } catch (err) {
@@ -294,7 +294,7 @@ export class AdminController {
 
         // 2️⃣ Remove admin record
         txEm.remove(admin);
-        logger.info({ dni }, '🗑️ Admin record deleted');
+        logger.info('🗑️ Admin record deleted');
 
         // 3️⃣ ⭐ REMOVE ADMIN ROLE from user (THE CRITICAL FIX)
         if (user && user.roles.includes(Role.ADMIN)) {

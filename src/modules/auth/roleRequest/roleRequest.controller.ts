@@ -231,7 +231,7 @@ export class RoleRequestController {
             ]
           );
         }
-        logger.info('✅ DISTRIBUTOR additionalData validated:', additionalData);
+        logger.info('DISTRIBUTOR additional data validated');
       }
 
       if (requestedRole === Role.AUTHORITY) {
@@ -248,7 +248,7 @@ export class RoleRequestController {
             ]
           );
         }
-        logger.info('✅ AUTHORITY additionalData validated:', additionalData);
+        logger.info('AUTHORITY additional data validated');
       }
 
       const roleRequest = em.create(RoleRequest, {
@@ -711,7 +711,7 @@ async function createPartnerRecord(em: any, person: any): Promise<void> {
 
   const existing = await em.findOne(Partner, { dni: person.dni });
   if (existing) {
-    logger.info(`Partner with DNI ${person.dni} already exists, skipping creation`);
+    logger.info(`Partner already exists, skipping creation`);
     return;
   }
 
@@ -724,7 +724,7 @@ async function createPartnerRecord(em: any, person: any): Promise<void> {
   });
 
   em.persist(partner);
-  logger.info(`✅ Partner created successfully with DNI: ${person.dni} (staged for commit)`);
+  logger.info(`✅ Partner created successfully (staged for commit)`);
 }
 
 async function createDistributorRecord(
@@ -737,7 +737,7 @@ async function createDistributorRecord(
 
   const existing = await em.findOne(Distributor, { dni: person.dni });
   if (existing) {
-    logger.info(`Distributor with DNI ${person.dni} already exists, skipping creation`);
+    logger.info(`Distributor already exists, skipping creation`);
     return;
   }
 
@@ -762,7 +762,7 @@ async function createDistributorRecord(
   }
 
   em.persist(distributor);
-  logger.info(`✅ Distributor created successfully with DNI: ${person.dni} (staged for commit)`);
+  logger.info(`✅ Distributor created successfully (staged for commit)`);
 }
 
 async function createAuthorityRecord(
@@ -775,7 +775,7 @@ async function createAuthorityRecord(
 
   const existing = await em.findOne(Authority, { dni: person.dni });
   if (existing) {
-    logger.info(`Authority with DNI ${person.dni} already exists, skipping creation`);
+    logger.info(`Authority already exists, skipping creation`);
     return;
   }
 
@@ -795,7 +795,7 @@ async function createAuthorityRecord(
   });
 
   em.persist(authority);
-  logger.info(`✅ Authority created successfully with DNI: ${person.dni} (staged for commit)`);
+  logger.info(`✅ Authority created successfully (staged for commit)`);
 }
 
 /**
@@ -817,7 +817,7 @@ async function deleteRoleRecordForRoleChange(
   }
 
   const dni = person.dni;
-  logger.info(`🗑️ Deleting ${roleToRemove} record for DNI: ${dni}`);
+  logger.info(`🗑️ Deleting ${roleToRemove} record`);
 
   switch (roleToRemove) {
     case Role.PARTNER: {
@@ -825,9 +825,9 @@ async function deleteRoleRecordForRoleChange(
       const partner = await em.findOne(Partner, { dni });
       if (partner) {
         em.remove(partner);
-        logger.info(`✅ Partner record deleted for DNI: ${dni} (staged for commit)`);
+        logger.info(`✅ Partner record deleted (staged for commit)`);
       } else {
-        logger.warn(`⚠️ Partner record not found for DNI: ${dni}, skipping deletion`);
+        logger.warn(`⚠️ Partner record not found, skipping deletion`);
       }
       break;
     }
@@ -837,9 +837,9 @@ async function deleteRoleRecordForRoleChange(
       const distributor = await em.findOne(Distributor, { dni });
       if (distributor) {
         em.remove(distributor);
-        logger.info(`✅ Distributor record deleted for DNI: ${dni} (staged for commit)`);
+        logger.info(`✅ Distributor record deleted (staged for commit)`);
       } else {
-        logger.warn(`⚠️ Distributor record not found for DNI: ${dni}, skipping deletion`);
+        logger.warn(`⚠️ Distributor record not found, skipping deletion`);
       }
       break;
     }
@@ -849,9 +849,9 @@ async function deleteRoleRecordForRoleChange(
       const authority = await em.findOne(Authority, { dni });
       if (authority) {
         em.remove(authority);
-        logger.info(`✅ Authority record deleted for DNI: ${dni} (staged for commit)`);
+        logger.info(`✅ Authority record deleted (staged for commit)`);
       } else {
-        logger.warn(`⚠️ Authority record not found for DNI: ${dni}, skipping deletion`);
+        logger.warn(`⚠️ Authority record not found, skipping deletion`);
       }
       break;
     }

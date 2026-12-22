@@ -3,7 +3,7 @@
 // ============================================================================
 import { Request, Response } from 'express';
 import { SqlEntityManager, Populate } from '@mikro-orm/postgresql';
-import { LockMode } from '@mikro-orm/core';
+import { EntityManager, LockMode, Reference } from '@mikro-orm/core';
 import { orm } from '../../shared/db/orm.js';
 import { ResponseUtil } from '../../shared/utils/response.util.js';
 import { searchEntityWithPagination } from '../../shared/utils/search.util.js';
@@ -18,11 +18,127 @@ import { DistributorProduct } from '../product/distributor-product.entity.js';
 import { Detail } from './detail.entity.js';
 import { Authority } from '../authority/authority.entity.js';
 import { Bribe } from '../bribe/bribe.entity.js';
-import { searchSalesSchema } from './sale.schema.js';
+import { type CreateSale, searchSalesSchema } from './sale.schema.js';
 import { User, Role } from '../auth/user/user.entity.js';
-import { SalesFilters, ChartData } from '../../shared/types/common.types';
+import type { SalesFilters } from '../../shared/types/common.types.js';
+import { Partner } from '../partner/partner.entity.js';
+import { BadRequestError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors/custom-errors.js';
 import { routeParam } from '../../shared/utils/route-param.util.js';
 
+
+type SalesScope = { distributor?: string; authority?: string };
+
+async function salesScope(em: EntityManager, user: Request['user']): Promise<SalesScope> {
+  if (!user) throw new ForbiddenError();
+
+  const { id, roles } = user;
+  if (roles.includes(Role.ADMIN)) return {};
+
+  // Operational roles restrict the results even when combined with a partner role.
+  const scope: SalesScope = {};
+  if (roles.includes(Role.DISTRIBUTOR)) {
+    const profile = await em.findOne(Distributor, { user: id }, { fields: ['id'] });
+    if (!profile) throw new ForbiddenError();
+    scope.distributor = profile.id;
+  }
+  if (roles.includes(Role.AUTHORITY)) {
+    const profile = await em.findOne(Authority, { user: id }, { fields: ['id'] });
+    if (!profile) throw new ForbiddenError();
+    scope.authority = profile.id;
+  }
+  if (scope.distributor || scope.authority) return scope;
+
+  // Partners use company-wide sales in monthly reviews and client reports.
+  if (roles.includes(Role.PARTNER) && await em.findOne(Partner, { user: id }, { fields: ['id'] })) {
+    return {};
+  }
+  throw new ForbiddenError();
+}
+
+async function resolveClient(
+  em: EntityManager, user: User, distributor: Distributor, order: CreateSale,
+): Promise<Client> {
+  if (!user.person || !user.canPurchase()) {
+    throw new ForbiddenError('Complete your profile and verify your account before buying.');
+  }
+  const person = Reference.unwrapReference(user.person);
+  const forAnotherClient = order.clientDni !== undefined && order.clientDni !== person.dni;
+  if (forAnotherClient) {
+    const isSeller = user.roles.includes(Role.DISTRIBUTOR) && distributor.user?.id === user.id;
+    if (!user.roles.includes(Role.ADMIN) && !isSeller) throw new ForbiddenError();
+  }
+
+  const dni = order.clientDni ?? person.dni;
+  const client = await em.findOne(Client, { dni }, { lockMode: LockMode.PESSIMISTIC_WRITE });
+  if (client) {
+    if (forAnotherClient || client.user?.id === user.id) return client;
+    // Only recover unlinked records for a verified profile with both identifiers.
+    if (client.user || !user.emailVerified || client.email !== user.email) throw new ForbiddenError();
+    client.user = Reference.create(user);
+    return client;
+  }
+
+  let source = forAnotherClient ? await em.findOne(BasePersonEntity, { dni }) : person;
+  if (!source) {
+    if (!order.person) throw new BadRequestError('Personal information is required for a new client');
+    source = em.create(BasePersonEntity, {
+      dni,
+      name: order.person.name,
+      email: order.person.email,
+      address: order.person.address ?? '-',
+      phone: order.person.phone ?? '-',
+    });
+    em.persist(source);
+  }
+  const customer = em.create(Client, {
+    dni,
+    name: source.name,
+    email: source.email,
+    phone: source.phone,
+    address: source.address,
+    user: forAnotherClient ? undefined : Reference.create(user),
+  });
+  em.persist(customer);
+  return customer;
+}
+
+// Lock products in a consistent order before taking the matching offer locks.
+// Every order is priced and checked in full before applying stock changes.
+async function addSaleDetails(em: EntityManager, sale: Sale, distributor: Distributor, details: CreateSale['details']) {
+  const quantities = new Map<number, number>();
+  for (const { productId, quantity } of details) {
+    const combined = (quantities.get(productId) ?? 0) + quantity;
+    if (combined > 1000) throw new BadRequestError('Quantity cannot exceed 1000 units per product');
+    quantities.set(productId, combined);
+  }
+  const ids = [...quantities.keys()];
+  const products = await em.find(Product, { id: { $in: ids } }, {
+    orderBy: { id: 'asc' }, lockMode: LockMode.PESSIMISTIC_WRITE,
+  });
+  const offers = await em.find(DistributorProduct, { distributor, product: { $in: ids } }, {
+    lockMode: LockMode.PESSIMISTIC_READ,
+  });
+  const offersByProduct = new Map(offers.map(offer => [offer.product.id, offer]));
+  if (products.length !== ids.length) throw new BadRequestError('Unknown product');
+
+  let totalCents = 0;
+  let illegalCents = 0;
+  for (const product of products) {
+    const offer = offersByProduct.get(product.id);
+    if (!offer) throw new BadRequestError('Distributor does not offer the requested product');
+    const quantity = quantities.get(product.id)!;
+    if (product.stock < quantity) throw new BadRequestError('Insufficient stock for product');
+    const subtotalCents = Math.round((offer.price ?? product.price) * 100) * quantity;
+    totalCents += subtotalCents;
+    if (product.isIllegal) illegalCents += subtotalCents;
+    sale.details.add(em.create(Detail, { product, quantity, sale, subtotal: subtotalCents / 100 }));
+  }
+  sale.saleAmount = totalCents / 100;
+  const errors = validateBusinessRules('sale', 'create', sale);
+  if (errors.length > 0) throw new ValidationError('Business rule validation failed', errors);
+  for (const line of sale.details) line.product.stock -= line.quantity;
+  return illegalCents / 100;
+}
 
 // ============================================================================
 // CONTROLLER - Sale
@@ -57,27 +173,7 @@ export class SaleController {
     const validated = validateQueryParams(req, res, searchSalesSchema);
     if (!validated) return; // Validation failed, response already sent
 
-    // ──────────────────────────────────────────────────────────────────────
-    // Get authenticated user and check roles
-    // ──────────────────────────────────────────────────────────────────────
-    const userId = (req as any).user?.id;
-    const user = userId ? await em.findOne(User, { id: userId }, { populate: ['person'] }) : null;
-    
-    let authorityId: string | number | undefined;
-    if (user && (user.roles.includes(Role.PARTNER) || user.roles.includes(Role.AUTHORITY))) {
-      const authority = await em.findOne(Authority, { email: user.email });
-      if (authority) {
-        authorityId = authority.id;
-      }
-    }
-
-    let distributorDni: string | undefined;
-    if (user && user.roles.includes(Role.DISTRIBUTOR)) {
-      const distributor = await em.findOne(Distributor, { email: user.email });
-      if (distributor) {
-        distributorDni = distributor.dni;
-      }
-    }
+    const scope = await salesScope(em, req.user);
 
     return searchEntityWithPagination(req, res, Sale, {
       entityName: 'sale',
@@ -93,15 +189,8 @@ export class SaleController {
       })(),
       buildFilters: () => {
         const { date, type, endDate } = validated;
-        const filters: SalesFilters = {};
-
-        // If PARTNER or AUTHORITY, filter only sales from their authority
-        if (authorityId) {
-          (filters as any).authority = authorityId;
-        }
-        if (distributorDni) {
-          (filters as any).distributor = { dni: distributorDni };
-        }
+        // Search filters are merged at the root, so keep authorization in a separate AND clause.
+        const filters: SalesFilters = { $and: [scope] };
 
         // Filter by date (already validated by Zod)
         if (date && type) {
@@ -152,30 +241,22 @@ export class SaleController {
   async getSalesSummary(req: Request, res: Response) {
     // Cast to SqlEntityManager to access Knex
     const em = orm.em.fork() as SqlEntityManager;
-    try {
-      const knex = em.getKnex();
-
-      // Group in the database instead of loading every sale
-      const salesSummary = await knex
-        .select(knex.raw('DATE(sale_date) as date'))
-        .sum('sale_amount as total')
-        .from('sales')
-        .groupBy(knex.raw('DATE(sale_date)'))
-        .orderBy('date', 'asc');
-
-      // Format data for Chart.js
-      const labels = salesSummary.map((s: { date: string; total: string }) => {
-        const date = new Date(s.date);
-        return date.toLocaleDateString('es-AR', { timeZone: 'UTC' });
-      });
-      const data = salesSummary.map((s: { date: string; total: string }) => parseFloat(s.total));
-
-      return ResponseUtil.success(res, 'Sales summary retrieved successfully', { labels, data });
-
-    } catch (err) {
-      logger.error({ err }, 'Error retrieving sales summary');
-      return ResponseUtil.internalError(res, 'Error retrieving sales summary', err);
-    }
+    const scope = await salesScope(em, req.user);
+    const knex = em.getKnex();
+    const query = knex
+      .select(knex.raw('DATE(sale_date) as date'))
+      .sum('sale_amount as total')
+      .from('sales')
+      .groupBy(knex.raw('DATE(sale_date)'))
+      .orderBy('date', 'asc');
+    if (scope.distributor) query.where('distributor_id', scope.distributor);
+    if (scope.authority) query.where('authority_id', scope.authority);
+    const salesSummary = await query;
+    const labels = salesSummary.map((row: { date: string }) =>
+      new Date(row.date).toLocaleDateString('es-AR', { timeZone: 'UTC' })
+    );
+    const data = salesSummary.map((row: { total: string }) => Number(row.total));
+    return ResponseUtil.success(res, 'Sales summary retrieved successfully', { labels, data });
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -191,259 +272,88 @@ export class SaleController {
    */
   async createSale(req: Request, res: Response) {
     const em = orm.em.fork();
-    const validatedData = res.locals.validated.body;
+    const order: CreateSale = res.locals.validated.body;
+    const userId = req.user?.id;
+    if (!userId) return ResponseUtil.unauthorized(res);
 
-    // ──────────────────────────────────────────────────────────────────────
-    // Get authenticated user and verify purchase permissions
-    // ──────────────────────────────────────────────────────────────────────
-    const userId = (req as any).user?.id;
-    if (!userId) {
-      return ResponseUtil.unauthorized(res, 'Authentication required');
-    }
-
-    const user = await em.findOne(User, { id: userId }, { populate: ['person'] });
-    if (!user) {
-      return ResponseUtil.notFound(res, 'User', userId);
-    }
-
-    // Check if user can make purchases
-    if (!user.canPurchase()) {
-      const suggestions = user.getPurchaseRequirementSuggestions();
-      return ResponseUtil.error(
-        res,
-        'User cannot make purchases. Complete profile and verify email first.',
-        403,
-        suggestions.map(suggestion => ({ message: suggestion }))
-      );
-    }
-
-    // Validate business rules
-    const businessErrors = validateBusinessRules('sale', 'create', validatedData);
-    if (businessErrors.length > 0) {
-      return ResponseUtil.validationError(res, 'Business rule validation failed', businessErrors);
-    }
-
-    const { clientDni, distributorDni, details, person } = validatedData;
-
-    // Use authenticated user's DNI as client DNI if not provided
-    // (populate already loaded it; the relation holds the entity itself, not a Ref)
-    const personEntity = user.person as unknown as BasePersonEntity | undefined;
-    const effectiveClientDni = clientDni || personEntity?.dni;
-
-    if (!effectiveClientDni) {
-      return ResponseUtil.validationError(res, 'Client DNI is required', [
-        { field: 'clientDni', message: 'Client DNI is required for purchase' }
-      ]);
-    }
-
-    try {
-      const createdSale = await em.transactional(async (txEm) => {
-        // ──────────────────────────────────────────────────────────────────────
-        // Find distributor (required)
-        // ──────────────────────────────────────────────────────────────────────
-        const distributor = await txEm.findOne(Distributor, { dni: String(distributorDni) }, { populate: ['zone'] });
-        if (!distributor) {
-          throw new Error('DISTRIBUTOR_NOT_FOUND');
-        }
-
-        // ──────────────────────────────────────────────────────────────────────
-        // Find or create person and client IN TX
-        // ──────────────────────────────────────────────────────────────────────
-        let client = await txEm.findOne(Client, { dni: String(effectiveClientDni) });
-
-        if (!client) {
-          let basePerson = await txEm.findOne(BasePersonEntity, {
-            dni: String(effectiveClientDni),
-          });
-
-          if (!basePerson) {
-            if (!person && !user.person) {
-              throw new Error('PERSON_DATA_REQUIRED');
-            }
-
-            const personData = person || {
-              name: personEntity?.name,
-              email: user.email,
-              phone: personEntity?.phone,
-              address: personEntity?.address,
-            };
-
-            basePerson = txEm.create(BasePersonEntity, {
-              dni: String(effectiveClientDni),
-              name: personData.name,
-              email: personData.email,
-              phone: personData.phone ?? '-',
-              address: personData.address ?? '-',
-            });
-            txEm.persist(basePerson);
-          }
-
-          const txUser = await txEm.findOne(User, { id: userId });
-          if (txUser && !txUser.person) {
-            txUser.person = basePerson as any;
-            txEm.persist(txUser);
-          }
-
-          client = txEm.create(Client, {
-            dni: basePerson.dni,
-            name: basePerson.name,
-            email: basePerson.email,
-            phone: basePerson.phone,
-            address: basePerson.address,
-          });
-          txEm.persist(client);
-        }
-
-        // ──────────────────────────────────────────────────────────────────────
-        // Create new sale and details
-        // ──────────────────────────────────────────────────────────────────────
-        const newSale = txEm.create(Sale, {
-          client,
-          distributor,
-          saleDate: new Date(),
-          saleAmount: 0,
-          details: [],
-        });
-
-        let isIllegalProduct = false;
-        let totalIllegalAmount = 0;
-
-        const offers = await txEm.find(DistributorProduct, {
-          distributor,
-          product: { $in: details.map((d: { productId: number }) => d.productId) },
-        });
-        const ownPrices = new Map(offers.map((o) => [o.product.id, o.price]));
-
-        for (const detail of details) {
-          // Acquire pessimistic write lock to prevent race conditions on stock decrement
-          const product = await txEm.findOne(Product, { id: detail.productId }, { lockMode: LockMode.PESSIMISTIC_WRITE });
-          if (!product) {
-            throw new Error(`PRODUCT_NOT_FOUND_${detail.productId}`);
-          }
-          
-          if (product.stock < detail.quantity) {
-             throw new Error(`INSUFFICIENT_STOCK_${product.id}`);
-          }
-          
-          // Decrement stock inside the transaction
-          product.stock -= detail.quantity;
-
-          const newDetail = txEm.create(Detail, {
-            product,
-            quantity: detail.quantity,
-            subtotal: (ownPrices.get(product.id) ?? product.price) * detail.quantity,
-            sale: newSale,
-          });
-
-          if (product.isIllegal) {
-            isIllegalProduct = true;
-            totalIllegalAmount += newDetail.subtotal;
-          }
-
-          newSale.details.add(newDetail);
-        }
-
-        newSale.saleAmount = newSale.details.getItems().reduce((acc, d) => acc + d.subtotal, 0);
-
-        // ──────────────────────────────────────────────────────────────────────
-        // Handle illegal products and bribes
-        // ──────────────────────────────────────────────────────────────────────
-        if (isIllegalProduct) {
-          const distributorZoneId = distributor.zone?.id;
-
-          if (!distributorZoneId) {
-            logger.warn({ distributorDni: distributor.dni }, 'Illegal product detected, but distributor has no zone assigned.');
-          } else {
-            const authoritiesInZone = await txEm.find(Authority, { zone: distributorZoneId });
-            let selectedAuthority: Authority | null = null;
-
-            if (authoritiesInZone.length > 0) {
-              const authoritiesWithCounts = await Promise.all(
-                authoritiesInZone.map(async (auth) => {
-                  const bribeCount = await txEm.count(Bribe, { authority: auth.id });
-                  return { authority: auth, bribeCount };
-                })
-              );
-
-              const minBribes = Math.min(...authoritiesWithCounts.map(a => a.bribeCount));
-              const candidatesWithMinBribes = authoritiesWithCounts.filter(a => a.bribeCount === minBribes);
-              candidatesWithMinBribes.sort((a, b) => a.authority.rank - b.authority.rank);
-              const minRank = candidatesWithMinBribes[0].authority.rank;
-              const finalCandidates = candidatesWithMinBribes.filter(a => a.authority.rank === minRank);
-
-              if (finalCandidates.length === 1) {
-                selectedAuthority = finalCandidates[0].authority;
-              } else {
-                const randomIndex = Math.floor(Math.random() * finalCandidates.length);
-                selectedAuthority = finalCandidates[randomIndex].authority;
-              }
-            }
-
-            if (selectedAuthority) {
-              const authority = selectedAuthority;
-              newSale.authority = txEm.getReference(Authority, authority.id);
-
-              const percentage = Authority.rankToCommission(authority.rank) ?? 0;
-              const bribe = txEm.create(Bribe, {
-                authority,
-                totalAmount: parseFloat((totalIllegalAmount * percentage).toFixed(2)),
-                paidAmount: 0,
-                sale: newSale,
-                creationDate: new Date(),
-              } as any);
-
-              txEm.persist(bribe);
-            }
-          }
-        }
-        
-        txEm.persist(newSale);
-
-        // ──────────────────────────────────────────────────────────────────────
-        // Assign CLIENT role to user
-        // ──────────────────────────────────────────────────────────────────────
-        const txUser = await txEm.findOne(User, { id: userId });
-        if (txUser && !txUser.roles.includes(Role.CLIENT)) {
-          txUser.roles.push(Role.CLIENT);
-          txEm.persist(txUser);
-        }
-
-        return newSale;
+    const createdSale = await em.transactional(async txEm => {
+      const user = await txEm.findOne(User, { id: userId, isActive: true }, {
+        lockMode: LockMode.PESSIMISTIC_WRITE,
       });
-
-      // ──────────────────────────────────────────────────────────────────────
-      // Prepare and send response (using outer em)
-      // ──────────────────────────────────────────────────────────────────────
-      const sale = await em.findOne(
-        Sale,
-        { id: createdSale.id },
-        { populate: ['details', 'client', 'authority'] }
+      if (!user) throw new ForbiddenError();
+      await txEm.populate(user, ['person']);
+      const distributor = await txEm.findOne(Distributor,
+        order.distributorId ? { id: order.distributorId } : { dni: order.distributorDni! },
+        { lockMode: LockMode.PESSIMISTIC_READ },
       );
+      if (!distributor) throw new NotFoundError('Distributor');
+      const client = await resolveClient(txEm, user, distributor, order);
+      const newSale = txEm.create(Sale, {
+        client, distributor, saleDate: new Date(), saleAmount: 0, details: [],
+      });
+      const totalIllegalAmount = await addSaleDetails(txEm, newSale, distributor, order.details);
+      const isIllegalProduct = newSale.details.getItems().some(line => line.product.isIllegal);
+      if (isIllegalProduct) {
+        const distributorZoneId = distributor.zone?.id;
 
-      return ResponseUtil.created(res, 'Sale registered successfully', sale ? sale.toDTO() : null);
+        if (!distributorZoneId) {
+          logger.warn({ distributorId: distributor.id }, 'Illegal product detected, but distributor has no zone assigned.');
+        } else {
+          const authoritiesInZone = await txEm.find(Authority, { zone: distributorZoneId });
+          let selectedAuthority: Authority | null = null;
 
-    } catch (err: any) {
-      logger.error({ err }, 'Error registering sale');
-      
-      const errorMessage = err.message || '';
-      
-      if (errorMessage === 'DISTRIBUTOR_NOT_FOUND') {
-          return ResponseUtil.notFound(res, 'Distributor', distributorDni);
+          if (authoritiesInZone.length > 0) {
+            const authoritiesWithCounts = await Promise.all(
+              authoritiesInZone.map(async (auth) => {
+                const bribeCount = await txEm.count(Bribe, { authority: auth.id });
+                return { authority: auth, bribeCount };
+              })
+            );
+
+            const minBribes = Math.min(...authoritiesWithCounts.map(a => a.bribeCount));
+            const candidatesWithMinBribes = authoritiesWithCounts.filter(a => a.bribeCount === minBribes);
+            candidatesWithMinBribes.sort((a, b) => a.authority.rank - b.authority.rank);
+            const minRank = candidatesWithMinBribes[0].authority.rank;
+            const finalCandidates = candidatesWithMinBribes.filter(a => a.authority.rank === minRank);
+
+            if (finalCandidates.length === 1) {
+              selectedAuthority = finalCandidates[0].authority;
+            } else {
+              const randomIndex = Math.floor(Math.random() * finalCandidates.length);
+              selectedAuthority = finalCandidates[randomIndex].authority;
+            }
+          }
+
+          if (selectedAuthority) {
+            const authority = selectedAuthority;
+            newSale.authority = txEm.getReference(Authority, authority.id);
+
+            const percentage = Authority.rankToCommission(authority.rank) ?? 0;
+            const bribe = txEm.create(Bribe, {
+              authority,
+              totalAmount: parseFloat((totalIllegalAmount * percentage).toFixed(2)),
+              paidAmount: 0,
+              sale: newSale,
+              creationDate: new Date(),
+            } as any);
+
+            txEm.persist(bribe);
+          }
+        }
       }
-      if (errorMessage === 'PERSON_DATA_REQUIRED') {
-          return ResponseUtil.error(res, 'The person does not exist, the data is required to create it', 400);
+
+      txEm.persist(newSale);
+      if (client.user?.id === user.id && !user.roles.includes(Role.CLIENT)) {
+        user.roles.push(Role.CLIENT);
       }
-      if (errorMessage.startsWith('PRODUCT_NOT_FOUND_')) {
-          const pId = errorMessage.split('_')[2];
-          return ResponseUtil.error(res, `Product with ID ${pId} not found`, 400);
-      }
-      if (errorMessage.startsWith('INSUFFICIENT_STOCK_')) {
-          const pName = errorMessage.replace('INSUFFICIENT_STOCK_', '');
-          return ResponseUtil.error(res, `Insufficient stock for product: ${pName}`, 400);
-      }
-      
-      return ResponseUtil.internalError(res, 'Error registering the sale', err);
-    }
+      return newSale;
+    });
+
+    const sale = await em.findOneOrFail(Sale, { id: createdSale.id }, {
+      populate: ['details.product', 'client', 'authority', 'distributor.zone'],
+    });
+    const staff = req.user?.roles.some(role => role === Role.ADMIN || role === Role.DISTRIBUTOR);
+    return ResponseUtil.created(res, 'Sale registered successfully', sale.toDTO(staff ? 'staff' : 'buyer'));
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -463,122 +373,24 @@ export class SaleController {
   async getMyPurchases(req: Request, res: Response) {
     const em = orm.em.fork();
 
-    try {
-      // ──────────────────────────────────────────────────────────────────────
-      // Get authenticated user
-      // ──────────────────────────────────────────────────────────────────────
-      const userId = (req as any).user?.id;
-      if (!userId) {
-        return ResponseUtil.unauthorized(res, 'Authentication required');
-      }
+    const userId = req.user?.id;
+    if (!userId) return ResponseUtil.unauthorized(res);
+    const user = await em.findOne(User, { id: userId }, { populate: ['person'] });
+    if (!user?.person) return ResponseUtil.error(res, 'Complete your profile to view purchases', 400);
 
-      const user = await em.findOne(User, { id: userId }, { populate: ['person'] });
-      if (!user) {
-        return ResponseUtil.notFound(res, 'User', userId);
-      }
-
-      // ──────────────────────────────────────────────────────────────────────
-      // Get user's DNI from person entity
-      // ──────────────────────────────────────────────────────────────────────
-      let userDni: string | undefined;
-
-      logger.info({
-        userId,
-        email: user.email,
-        hasPerson: !!user.person,
-        personType: user.person ? typeof user.person : 'undefined'
-      }, 'Checking user person data');
-
-      // Try to get DNI from person
-      if (user.person) {
-        // Load person if not initialized
-        if (typeof user.person.load === 'function' && !user.person.isInitialized?.()) {
-          await user.person.load();
-        }
-
-        // Try different ways to access DNI
-        userDni = (user.person as any)?.dni || user.person?.getEntity?.()?.dni;
-
-        logger.info({ userDni, personData: user.person }, 'Person data extracted');
-      }
-
-      // If no DNI, try to find sales by email as fallback
-      if (!userDni) {
-        logger.warn({ userId, email: user.email }, 'User has no DNI, trying to find sales by email');
-
-        const sales = await em.find(
-          Sale,
-          { client: { email: user.email } },
-          {
-            populate: ['client', 'distributor', 'distributor.zone', 'details', 'details.product', 'authority'] as any,
-            orderBy: { saleDate: 'DESC' } as any
-          }
-        );
-
-        if (sales.length > 0) {
-          logger.info({ userId, purchaseCount: sales.length, searchBy: 'email' }, 'Found purchases by email');
-
-          // If we found sales, try to associate the person with the user
-          const firstSale = sales[0];
-          const firstClient = firstSale.client;
-
-          // Get client DNI from the wrapped reference
-          const clientDni = (firstClient as any)?.dni;
-
-          if (clientDni) {
-            const basePerson = await em.findOne(BasePersonEntity, { dni: clientDni });
-            if (basePerson && !user.person) {
-              user.person = basePerson as any;
-              await em.persistAndFlush(user);
-              logger.info({ userId, personDni: basePerson.dni }, 'Auto-associated person with user from existing purchase');
-            }
-          }
-
-          return ResponseUtil.success(
-            res,
-            `${sales.length} purchase(s) retrieved successfully`,
-            sales.map(sale => sale.toDTO())
-          );
-        }
-
-        // No sales found by email either
-        return ResponseUtil.error(
-          res,
-          'Cannot retrieve purchases: User profile is incomplete. Please complete your personal information (DNI) first.',
-          400
-        );
-      }
-
-      logger.info({ userId, userDni, email: user.email }, 'Fetching purchases for authenticated user');
-
-      // ──────────────────────────────────────────────────────────────────────
-      // Find all sales where the client DNI matches the user's DNI
-      // ──────────────────────────────────────────────────────────────────────
-      const sales = await em.find(
-        Sale,
-        { client: { dni: userDni } },
-        {
-          populate: ['client', 'distributor', 'distributor.zone', 'details', 'details.product', 'authority'] as any,
-          orderBy: { saleDate: 'DESC' } as any
-        }
-      );
-
-      logger.info({ userId, purchaseCount: sales.length }, 'Purchases retrieved successfully');
-
-      // ──────────────────────────────────────────────────────────────────────
-      // Prepare and send response
-      // ──────────────────────────────────────────────────────────────────────
-      return ResponseUtil.success(
-        res,
-        sales.length === 0
-          ? 'No purchases found'
-          : `${sales.length} purchase(s) retrieved successfully`,
-        sales.map(sale => sale.toDTO())
-      );
-    } catch (err) {
-      logger.error({ err }, 'Error retrieving user purchases');
-      return ResponseUtil.internalError(res, 'Error retrieving your purchases', err);
-    }
+    const person = Reference.unwrapReference(user.person);
+    const owner = user.isVerified && user.emailVerified
+      ? { $or: [{ user: userId }, { user: null, dni: person.dni, email: user.email }] }
+      : { user: userId };
+    const sales = await em.find(Sale, { client: owner }, {
+      populate: ['client', 'distributor.zone', 'details.product'],
+      orderBy: { saleDate: 'DESC' },
+    });
+    return ResponseUtil.success(
+      res,
+      `${sales.length} purchase(s) retrieved successfully`,
+      sales.map(sale => sale.toDTO('buyer')),
+    );
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -599,35 +411,11 @@ export class SaleController {
   async getAllSales(req: Request, res: Response) {
     const em = orm.em.fork();
 
-    // ──────────────────────────────────────────────────────────────────────
-    // Get authenticated user and check roles
-    // ──────────────────────────────────────────────────────────────────────
-    const userId = (req as any).user?.id;
-    const user = userId ? await em.findOne(User, { id: userId }, { populate: ['person'] }) : null;
-    
-    const filters: any = {};
-    
-    // If PARTNER or AUTHORITY, filter only sales from their authority
-    if (user && (user.roles.includes(Role.PARTNER) || user.roles.includes(Role.AUTHORITY))) {
-      // Find authority by user email (must match)
-      const authority = await em.findOne(Authority, { email: user.email });
-      if (authority) {
-        filters.authority = authority.id;
-      }
-    }
-
-    // If DISTRIBUTOR, filter only sales from that distributor
-    if (user && user.roles.includes(Role.DISTRIBUTOR)) {
-      const distributor = await em.findOne(Distributor, { email: user.email });
-      if (distributor) {
-        filters.distributor = { dni: distributor.dni };
-      }
-    }
-
+    const scope = await salesScope(em, req.user);
     return searchEntityWithPagination(req, res, Sale, {
       entityName: 'sale',
       em,
-      buildFilters: () => filters,
+      buildFilters: () => scope,
       populate: ['client', 'details', 'details.product', 'authority', 'distributor'] as any,
       orderBy: { saleDate: 'DESC' } as any,
     });
@@ -646,59 +434,18 @@ export class SaleController {
    */
   async getOneSaleById(req: Request, res: Response) {
     const em = orm.em.fork();
-    try {
-      // ──────────────────────────────────────────────────────────────────────
-      // Validate and extract sale ID
-      // ──────────────────────────────────────────────────────────────────────
-      const id = Number(routeParam(req.params.id).trim());
-      if (isNaN(id)) {
-        return ResponseUtil.validationError(res, 'Invalid ID', [
-          { field: 'id', message: 'The ID must be a valid number' },
-        ]);
-      }
-
-      // ──────────────────────────────────────────────────────────────────────
-      // Fetch sale by ID with related data
-      // ──────────────────────────────────────────────────────────────────────
-      const sale = await em.findOne(
-        Sale,
-        { id },
-        { populate: ['client', 'details.product', 'authority'] }
-      );
-      if (!sale) {
-        return ResponseUtil.notFound(res, 'Sale', id);
-      }
-
-      // ──────────────────────────────────────────────────────────────────────
-      // Check access if user is PARTNER or AUTHORITY
-      // ──────────────────────────────────────────────────────────────────────
-      const userId = (req as any).user?.id;
-      const user = userId ? await em.findOne(User, { id: userId }, { populate: ['person'] }) : null;
-      
-      if (user && (user.roles.includes(Role.PARTNER) || user.roles.includes(Role.AUTHORITY))) {
-        const authority = await em.findOne(Authority, { email: user.email });
-        if (authority && sale.authority) {
-          const saleAuthority = await em.findOne(Authority, { id: (sale.authority as any).id });
-          if (!saleAuthority || saleAuthority.id !== authority.id) {
-            return ResponseUtil.error(res, 'Access denied: You can only view sales from your authority', 403);
-          }
-        } else if (!sale.authority) {
-          return ResponseUtil.error(res, 'Access denied: This sale has no associated authority', 403);
-        }
-      }
-
-      // ──────────────────────────────────────────────────────────────────────
-      // Prepare and send response
-      // ──────────────────────────────────────────────────────────────────────
-      return ResponseUtil.success(res, 'Sale found successfully', sale.toDTO());
-    } catch (err) {
-      logger.error({ err }, 'Error searching for sale');
-      return ResponseUtil.internalError(
-        res,
-        'Error searching for the sale',
-        err
-      );
+    const scope = await salesScope(em, req.user);
+    const id = Number(routeParam(req.params.id).trim());
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return ResponseUtil.validationError(res, 'Invalid ID', [
+        { field: 'id', message: 'The ID must be a positive integer' },
+      ]);
     }
+    const sale = await em.findOne(Sale, { id, ...scope }, {
+      populate: ['client', 'details.product', 'authority', 'distributor.zone'],
+    });
+    if (!sale) return ResponseUtil.notFound(res, 'Sale', id);
+    return ResponseUtil.success(res, 'Sale found successfully', sale.toDTO());
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -796,7 +543,7 @@ export class SaleController {
         sale.toDTO()
       );
     } catch (err) {
-      logger.error({ err }, 'Error updating sale');
+      logger.error({ requestId: req.requestId }, 'Error updating sale');
       return ResponseUtil.internalError(res, 'Error updating sale', err);
     }
   }
@@ -861,7 +608,7 @@ export class SaleController {
       // ──────────────────────────────────────────────────────────────────────
       return ResponseUtil.deleted(res, 'Sale deleted successfully');
     } catch (err) {
-      logger.error({ err }, 'Error deleting sale');
+      logger.error({ requestId: req.requestId }, 'Error deleting sale');
       return ResponseUtil.internalError(res, 'Error deleting sale', err);
     }
   }

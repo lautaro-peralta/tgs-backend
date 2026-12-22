@@ -216,7 +216,7 @@ export class DistributorController {
             // Add DISTRIBUTOR role if not already present
             if (!user.roles.includes(Role.DISTRIBUTOR)) {
               user.roles.push(Role.DISTRIBUTOR);
-              logger.info({ userId: user.id, dni }, 'Assigned DISTRIBUTOR role to existing user');
+              logger.info({ userId: user.id }, 'Assigned DISTRIBUTOR role to existing user');
             }
           }
         }
@@ -398,7 +398,7 @@ export class DistributorController {
         const user = await txEm.findOne(User, { person: { dni } });
         if (user && user.roles.includes(Role.DISTRIBUTOR)) {
           user.roles = user.roles.filter(role => role !== Role.DISTRIBUTOR);
-          logger.info({ userId: user.id, dni }, 'Removed DISTRIBUTOR role from user');
+          logger.info({ userId: user.id }, 'Removed DISTRIBUTOR role from user');
         }
 
         // ──────────────────────────────────────────────────────────────────────

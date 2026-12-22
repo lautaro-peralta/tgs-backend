@@ -23,7 +23,7 @@ export class CleanupController {
 
       return ResponseUtil.success(res, 'Scheduler status retrieved successfully', status);
     } catch (error) {
-      logger.error({ err: error }, 'Error getting scheduler status');
+      logger.error('Error getting scheduler status');
       return ResponseUtil.internalError(res, 'Failed to get scheduler status', error);
     }
   }
@@ -35,7 +35,7 @@ export class CleanupController {
     try {
       const daysOld = req.query.daysOld ? Number(req.query.daysOld) : 7;
 
-      if (isNaN(daysOld) || daysOld < 1) {
+      if (!Number.isFinite(daysOld) || daysOld < 1) {
         return ResponseUtil.validationError(res, 'Invalid daysOld parameter', [
           { field: 'daysOld', message: 'Must be a number greater than 0' }
         ]);
@@ -49,7 +49,7 @@ export class CleanupController {
         message: `Found ${preview.unverifiedAccountsCount} unverified accounts older than ${daysOld} days and ${preview.expiredVerificationsCount} expired verifications`
       });
     } catch (error) {
-      logger.error({ err: error }, 'Error getting cleanup preview');
+      logger.error('Error getting cleanup preview');
       return ResponseUtil.internalError(res, 'Failed to get cleanup preview', error);
     }
   }
@@ -60,8 +60,7 @@ export class CleanupController {
   async triggerCleanup(req: Request, res: Response) {
     try {
       logger.info({
-        admin: (req as any).user?.id,
-        adminEmail: (req as any).user?.email
+        admin: req.user?.id
       }, 'Manual cleanup triggered by admin');
 
       const results = await schedulerService.triggerCleanupNow();
@@ -71,11 +70,13 @@ export class CleanupController {
         deletedItems: results.totalCleaned,
         breakdown: {
           unverifiedAccounts: results.unverifiedAccounts,
-          expiredVerifications: results.emailVerifications
+          expiredVerifications: results.emailVerifications,
+          expiredSessions: results.expiredSessions,
+          expiredPasswordResets: results.expiredPasswordResets,
         }
       });
     } catch (error) {
-      logger.error({ err: error, admin: (req as any).user?.id }, 'Error triggering manual cleanup');
+      logger.error({ admin: (req as any).user?.id }, 'Error triggering manual cleanup');
       return ResponseUtil.internalError(res, 'Failed to execute cleanup', error);
     }
   }
@@ -87,7 +88,7 @@ export class CleanupController {
     try {
       const daysOld = req.query.daysOld ? Number(req.query.daysOld) : 7;
 
-      if (isNaN(daysOld) || daysOld < 1) {
+      if (!Number.isFinite(daysOld) || daysOld < 1) {
         return ResponseUtil.validationError(res, 'Invalid daysOld parameter', [
           { field: 'daysOld', message: 'Must be a number greater than 0' }
         ]);
@@ -106,7 +107,7 @@ export class CleanupController {
         message: `Deleted ${deletedCount} unverified accounts older than ${daysOld} days`
       });
     } catch (error) {
-      logger.error({ err: error }, 'Error cleaning expired accounts');
+      logger.error('Error cleaning expired accounts');
       return ResponseUtil.internalError(res, 'Failed to clean expired accounts', error);
     }
   }
@@ -127,7 +128,7 @@ export class CleanupController {
         message: `Deleted ${deletedCount} expired email verifications`
       });
     } catch (error) {
-      logger.error({ err: error }, 'Error cleaning expired verifications');
+      logger.error('Error cleaning expired verifications');
       return ResponseUtil.internalError(res, 'Failed to clean expired verifications', error);
     }
   }

@@ -19,18 +19,19 @@ You need Node 22, pnpm and PostgreSQL 16 on port 5432 (user and password
 `postgres`, database `tpdesarrollo`).
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 cp .env.example .env.development   # then set JWT_SECRET
-pnpm start:dev                     # creates the tables on the first run
-pnpm seed                          # optional, in another terminal: sample data
+pnpm build && pnpm schema:create   # first run on an empty local database only
+pnpm seed                          # optional, before starting the API
+pnpm start:dev
 ```
 
 - API: <http://localhost:3000>
 - Interactive docs (Swagger): <http://localhost:3000/api-docs>
 - Sample login: `thomas.shelby` / `password123`
 
-`pnpm seed` empties every table before loading the data. It only connects to
-`localhost`.
+`pnpm seed` requires an empty local demo. Only `pnpm seed --reset-demo` replaces
+existing demo data, and only in local `tpdesarrollo`. See [deployment and security](docs/07-SECURITY.md) before upgrading an existing API.
 
 ## Tests
 

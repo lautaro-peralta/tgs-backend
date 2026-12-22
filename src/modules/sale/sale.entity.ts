@@ -3,7 +3,7 @@
 // ============================================================================
 import {
   Entity,
-  wrap,
+  Reference,
   Property,
   OneToMany,
   ManyToOne,
@@ -21,26 +21,6 @@ import { Client } from '../client/client.entity.js';
 import { Detail } from './detail.entity.js';
 import { Authority } from '../../modules/authority/authority.entity.js';
 import { Distributor } from '../distributor/distributor.entity.js';
-
-// ============================================================================
-// HELPER FUNCTION
-// ============================================================================
-/**
- * Helper function to call toDTO on a Mikro-ORM reference or loaded entity.
- *
- * @template T
- * @param {(Ref<T> | Loaded<T>)} ref - The reference or loaded entity.
- * @returns {*} The DTO representation of the entity.
- */
-function callToDTO<T extends { toDTO?: () => unknown }>(
-  ref: Ref<T> | Loaded<T>
-): unknown {
-  const entity = wrap(ref).toObject() as T;
-  if (typeof (entity as { toDTO?: () => unknown }).toDTO === 'function') {
-    return (entity as { toDTO: () => unknown }).toDTO();
-  }
-  return entity;
-}
 
 // ============================================================================
 // ENTITY - Sale
@@ -132,7 +112,11 @@ export class Sale extends BaseObjectEntity {
    *
    * @returns {object} The sale DTO.
    */
-  toDTO(): any {
+  toDTO(audience: 'staff' | 'buyer' = 'staff') {
+    const distributor = Reference.unwrapReference(this.distributor);
+    const client = this.client && Reference.unwrapReference(this.client);
+    const authority = this.authority && Reference.unwrapReference(this.authority);
+    const staff = audience === 'staff';
     return {
       id: this.id,
       description: this.description || null,
@@ -141,9 +125,14 @@ export class Sale extends BaseObjectEntity {
       details: this.details.isInitialized()
         ? this.details.getItems().map((d) => d.toDTO())
         : [],
-      client: this.client ? callToDTO(this.client) : null,
-      authority: this.authority ? callToDTO(this.authority) : null,
-      distributor: callToDTO(this.distributor),
+      client: client ? { name: client.name, ...(staff && { dni: client.dni }) } : null,
+      authority: staff && authority ? { name: authority.name, dni: authority.dni } : null,
+      distributor: {
+        publicId: distributor.id,
+        name: distributor.name,
+        ...(staff && { dni: distributor.dni }),
+        zone: distributor.zone ? { id: distributor.zone.id, name: distributor.zone.name } : null,
+      },
     };
   }
 }

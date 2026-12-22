@@ -73,8 +73,12 @@ export class User {
    *
    * @type {string}
    */
-  @Property()
+  @Property({ hidden: true })
   password!: string;
+
+  // Only new registrations that require email verification are eligible for cleanup.
+  @Property({ default: false, hidden: true })
+  registrationPending = false;
 
   @Property({ default: 0, hidden: true })
   sessionVersion = 0;

@@ -3,6 +3,22 @@
 // ============================================================================
 import pino from 'pino';
 
+const production = process.env.NODE_ENV === 'production';
+const allowedFields = new Set([
+  'requestId', 'method', 'route', 'status', 'statusCode', 'duration', 'errorType',
+  'code', 'count', 'taskCount', 'userId', 'roleRequestId', 'requestedRole',
+  'unverifiedAccounts', 'emailVerifications', 'expiredSessions', 'expiredPasswordResets', 'totalCleaned',
+]);
+
+// Only emit operational metadata. Never serialize entire ORM objects or exceptions.
+export function logFields(data: Record<string, unknown>) {
+  const fields = Object.entries(data).filter(([key, value]) =>
+    allowedFields.has(key) && ['number', 'string', 'boolean'].includes(typeof value));
+  if (data.err instanceof Error) fields.push(['errorType', data.err.name]);
+  return Object.fromEntries(fields);
+}
+
+
 // ============================================================================
 // TYPE AUGMENTATION - Express
 // ============================================================================
@@ -32,7 +48,7 @@ declare global {
  * Features:
  * - Configurable log levels via LOG_LEVEL env var
  * - Request/Response serialization with sensitive data redaction
- * - Pretty printing in development, file output in production
+ * - Pretty printing in development, structured stdout for the production log collector
  * - Automatic PID, hostname, and service name binding
  */
 const logger = pino(
@@ -46,6 +62,7 @@ const logger = pino(
     // Output formatters
     // ──────────────────────────────────────────────────────────────────────
     formatters: {
+      log: logFields,
       // Format log level as uppercase
       level: (label: string) => ({ level: label.toUpperCase() }),
 
@@ -56,58 +73,16 @@ const logger = pino(
         service: process.env.SERVICE_NAME ?? 'api',
       }),
     },
-
-    // ──────────────────────────────────────────────────────────────────────
-    // Custom serializers for Express objects
-    // ──────────────────────────────────────────────────────────────────────
-    serializers: {
-      // Extract relevant request information
-      req: (req: any) => ({
-        method: req.method,
-        url: req.url,
-        userAgent: req.headers?.['user-agent'],
-        ip: req.ip || (req.socket as any)?.remoteAddress,
-        requestId: req.requestId,
-      }),
-
-      // Extract response metadata
-      res: (res: any) => ({
-        statusCode: res.statusCode,
-        responseTime: res.responseTime,
-      }),
-    },
-
-    // ──────────────────────────────────────────────────────────────────────
-    // Sensitive data redaction
-    // ──────────────────────────────────────────────────────────────────────
-    redact: [
-      'req.headers.authorization',
-      'req.headers.cookie',
-      '*.password',
-      '*.token',
-    ],
   },
-
-  // ──────────────────────────────────────────────────────────────────────
-  // Transport configuration (output destination)
-  // ──────────────────────────────────────────────────────────────────────
-  pino.transport({
-    target: process.env.NODE_ENV === 'production' ? 'pino/file' : 'pino-pretty',
-    options:
-      process.env.NODE_ENV === 'production'
-        ? // Production: Write to file
-          { destination: './logs/app.log', mkdir: true }
-        : // Development: Pretty print to console
-          {
-            colorize: true,
-            translateTime: 'SYS:standard',
-            ignore: 'pid,hostname',
-            messageFormat: '{requestId} {levelname} - {msg}',
-          },
+  production ? process.stdout : pino.transport({
+    target: 'pino-pretty',
+    options: {
+      colorize: true,
+      translateTime: 'SYS:standard',
+      ignore: 'pid,hostname',
+      messageFormat: '{requestId} {levelname} - {msg}',
+    },
   })
 );
 
-// ============================================================================
-// EXPORTS
-// ============================================================================
 export default logger;

@@ -334,7 +334,7 @@ Rol: ADMIN
 Con el servidor iniciado al menos una vez (para que existan las tablas):
 
 ```bash
-pnpm seed
+pnpm seed  # solo para una base local recién creada y vacía
 ```
 
 Carga zonas, productos, ventas, sobornos y 27 usuarios con la contraseña

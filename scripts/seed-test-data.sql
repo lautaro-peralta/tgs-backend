@@ -7,11 +7,6 @@
 -- ============================================================================
 
 -- ============================================================================
--- LIMPIAR DATOS EXISTENTES (en orden inverso a dependencias)
--- ============================================================================
-TRUNCATE TABLE bribes, sale_details, sales, clandestine_agreements, monthly_reviews, consejos_shelby, strategic_decisions_socios, strategic_decisions, topics, distributors_products, distributors, clients, authorities, partners, admins, role_requests, user_verifications, email_verifications, refresh_tokens, users, persons, products, zones RESTART IDENTITY CASCADE;
-
--- ============================================================================
 -- 1. ZONAS DE BIRMINGHAM Y OTRAS CIUDADES
 -- ============================================================================
 INSERT INTO zones (name, is_headquarters) VALUES

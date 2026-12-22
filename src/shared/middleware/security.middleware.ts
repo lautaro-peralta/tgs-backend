@@ -79,8 +79,6 @@ export const generalRateLimit = rateLimit({
   handler: (req: Request, res: Response) => {
     logger.warn(
       {
-        ip: req.ip,
-        userAgent: req.get('User-Agent'),
         route: req.route?.path,
         method: req.method,
       },
@@ -114,8 +112,6 @@ export const authRateLimit = rateLimit({
   handler: (req: Request, res: Response) => {
     logger.warn(
       {
-        ip: req.ip,
-        userAgent: req.get('User-Agent'),
         route: req.route?.path,
       },
       'Authentication rate limit exceeded'
@@ -160,8 +156,6 @@ export const sensitiveRateLimit = rateLimit({
   handler: (req: Request, res: Response) => {
     logger.warn(
       {
-        ip: req.ip,
-        userAgent: req.get('User-Agent'),
         route: req.route?.path,
         method: req.method,
       },

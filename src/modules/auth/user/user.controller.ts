@@ -143,7 +143,7 @@ export class UserController {
         user.toDTO()
       );
     } catch (err) {
-      logger.error({ err }, 'Error getting user');
+      logger.error('Error getting user');
       return ResponseUtil.internalError(res, 'Error getting user', err);
     }
   }
@@ -288,7 +288,7 @@ export class UserController {
         eligibleUsers.map((u) => u.toDTO())
       );
     } catch (err) {
-      logger.error({ err }, 'Error getting verified users');
+      logger.error('Error getting verified users');
       return ResponseUtil.internalError(res, 'Error getting verified users', err);
     }
   }
@@ -544,6 +544,7 @@ export class UserController {
       }
       if (updates.emailVerified !== undefined) {
         user.emailVerified = updates.emailVerified;
+        if (user.emailVerified) user.registrationPending = false;
       }
       if (updates.isActive !== undefined) {
         user.isActive = updates.isActive;
@@ -564,7 +565,7 @@ export class UserController {
         user.toDTO()
       );
     } catch (err) {
-      logger.error({ err }, 'Error updating user');
+      logger.error('Error updating user');
       return ResponseUtil.internalError(res, 'Error updating user', err);
     }
   }
@@ -669,7 +670,7 @@ export class UserController {
         user.toDTO()
       );
     } catch (err) {
-      logger.error({ err }, 'Error completing profile');
+      logger.error('Error completing profile');
       return ResponseUtil.internalError(res, 'Error completing profile', err);
     }
   }

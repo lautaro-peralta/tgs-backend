@@ -2,8 +2,10 @@
 // EMAIL VERIFICATION ENTITY - Entity for automatic email verification
 // ============================================================================
 
-import { Entity, PrimaryKey, Property } from '@mikro-orm/core';
-import { v7 as uuidv7 } from 'uuid';
+import { Entity, ManyToOne, PrimaryKey, Property } from '@mikro-orm/core';
+import { randomUUID } from 'node:crypto';
+import { hashToken } from '../token-hash.js';
+import { User } from '../user/user.entity.js';
 
 /**
  * Estados posibles de una verificación de email
@@ -25,8 +27,11 @@ export class EmailVerification {
   @PrimaryKey()
   id!: number;
 
-  @Property()
-  token: string;
+  @Property({ fieldName: 'token', hidden: true, index: true })
+  tokenHash: string;
+
+  @ManyToOne({ entity: () => User, nullable: true, hidden: true, deleteRule: 'cascade' })
+  user?: User;
 
   @Property()
   email: string;
@@ -43,20 +48,16 @@ export class EmailVerification {
   @Property()
   createdAt: Date = new Date();
 
-  /**
-   * Crea una nueva verificación de email
-   */
-  constructor(email: string, expiresInMinutes: number = 15) {
-    this.token = this.generateSecureToken();
-    this.email = email.toLowerCase().trim();
-    this.expiresAt = new Date(Date.now() + (expiresInMinutes * 60 * 1000));
+  constructor(user: User, token: string) {
+    this.user = user;
+    this.tokenHash = hashToken(token);
+    this.email = user.email;
+    this.expiresAt = new Date(Date.now() + 15 * 60 * 1000);
   }
 
-  /**
-   * Genera un token seguro para verificación
-   */
-  private generateSecureToken(): string {
-    return uuidv7();
+  static issue(user: User) {
+    const token = randomUUID();
+    return { record: new EmailVerification(user, token), token };
   }
 
   /**

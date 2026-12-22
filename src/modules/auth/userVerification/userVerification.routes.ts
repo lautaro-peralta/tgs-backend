@@ -2,10 +2,12 @@
 // USER VERIFICATION ROUTES - Routes for user verification
 // ============================================================================
 
-import { Router } from 'express';
+import { NextFunction, Request, Response, Router } from 'express';
+import { orm } from '../../../shared/db/orm.js';
+import { ResponseUtil } from '../../../shared/utils/response.util.js';
 import { UserVerificationController } from './userVerification.controller.js';
 import { authMiddleware, rolesMiddleware } from '../auth.middleware.js';
-import { Role } from '../user/user.entity.js';
+import { Role, User } from '../user/user.entity.js';
 import { validateWithSchema } from '../../../shared/middleware/validation.middleware.js';
 import {
   requestUserVerificationSchema,
@@ -18,8 +20,16 @@ import {
 export const userVerificationRouter = Router();
 const userVerificationController = new UserVerificationController();
 
+async function requireVerificationOwner(req: Request, res: Response, next: NextFunction) {
+  const { body, params } = res.locals.validated;
+  const email = body?.email ?? params.email;
+  const owner = await orm.em.findOne(User, { id: req.user!.id, email, isActive: true }, { fields: ['id'] });
+  if (!owner) return ResponseUtil.forbidden(res, 'You can only manage your own verification');
+  next();
+}
+
 // ──────────────────────────────────────────────────────────────────────────
-// PUBLIC ROUTES
+// ACCOUNT OWNER ROUTES
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
@@ -43,8 +53,14 @@ const userVerificationController = new UserVerificationController();
  *                 format: email
  *                 description: User's email address to verify
  *                 example: "thomas.shelby@shelbyltd.co.uk"
+ *     security:
+ *       - cookieAuth: []
  *     responses:
- *       200:
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Account owner required
+ *       201:
  *         description: Verification request submitted successfully
  *         content:
  *           application/json:
@@ -64,7 +80,9 @@ const userVerificationController = new UserVerificationController();
  */
 userVerificationRouter.post(
   '/request',
+  authMiddleware,
   validateWithSchema({ body: requestUserVerificationSchema }),
+  requireVerificationOwner,
   userVerificationController.requestVerification
 );
 
@@ -89,7 +107,13 @@ userVerificationRouter.post(
  *                 format: email
  *                 description: User's email address
  *                 example: "arthur.shelby@shelbyltd.co.uk"
+ *     security:
+ *       - cookieAuth: []
  *     responses:
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Account owner required
  *       200:
  *         description: Verification request resent successfully
  *         content:
@@ -110,8 +134,10 @@ userVerificationRouter.post(
  */
 userVerificationRouter.post(
   '/resend',
+  authMiddleware,
   validateWithSchema({ body: resendUserVerificationSchema }),
-  userVerificationController.resendVerification
+  requireVerificationOwner,
+  userVerificationController.resendVerification.bind(userVerificationController)
 );
 
 /**
@@ -130,7 +156,13 @@ userVerificationRouter.post(
  *           format: email
  *         description: User's email address
  *         example: "thomas.shelby@shelbyltd.co.uk"
+ *     security:
+ *       - cookieAuth: []
  *     responses:
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Account owner required
  *       200:
  *         description: User verification status
  *         content:
@@ -161,7 +193,9 @@ userVerificationRouter.post(
  */
 userVerificationRouter.get(
   '/status/:email',
+  authMiddleware,
   validateWithSchema({ params: emailParamSchema }),
+  requireVerificationOwner,
   userVerificationController.getVerificationStatus
 );
 
@@ -405,9 +439,6 @@ userVerificationRouter.post(
  *                     id:
  *                       type: number
  *                       example: 1
- *                     token:
- *                       type: string
- *                       example: "01936c2a-8b9e-7e8f-b123-456789abcdef"
  *                     email:
  *                       type: string
  *                       example: "user@example.com"

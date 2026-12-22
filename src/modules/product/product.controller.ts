@@ -184,7 +184,7 @@ export class ProductController {
       return ResponseUtil.created(
         res,
         'Product created successfully',
-        savedProduct.toDTO()
+        savedProduct.toDTO(true)
       );
     } catch (err: any) {
       if (err.errors) {
@@ -228,6 +228,9 @@ export class ProductController {
       buildFilters: () => ({}),
       orderBy: { description: 'ASC' } as any,
       populate: req.user ? ['distributors', 'distributors.zone', 'offers'] as any : [],
+      serialize: product => product.toDTO(!!req.user?.roles.some(role =>
+        [Role.ADMIN, Role.DISTRIBUTOR, Role.PARTNER, Role.AUTHORITY].includes(role)
+      )),
     });
   }
 
@@ -370,7 +373,7 @@ export class ProductController {
       const product = await em.findOneOrFail(Product, { id }, {
         populate: ['distributors', 'distributors.zone', 'offers'],
       });
-      return ResponseUtil.updated(res, 'Distributor price updated successfully', product.toDTO());
+      return ResponseUtil.updated(res, 'Distributor price updated successfully', product.toDTO(true));
     } catch (err) {
       return ResponseUtil.internalError(res, 'Error updating distributor price', err);
     }
