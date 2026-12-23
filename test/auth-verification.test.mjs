@@ -161,11 +161,13 @@ test('daily cleanup keeps existing accounts and live sessions, and purges expire
   assert.equal(active.status, 200);
   await db.query("UPDATE users SET created_at = now() - interval '8 days' WHERE id = ANY($1::uuid[])",
     [[optional.id, pending.id, used.id]]);
-  await db.query("UPDATE users SET password_reset_token_hash = $1, password_reset_expires_at = now() WHERE id = $2",
+  // PostgreSQL timestamps carry microseconds while the API clock uses milliseconds.
+  // Use a past instant for the cleanup fixture, independent of the runner speed.
+  await db.query("UPDATE users SET password_reset_token_hash = $1, password_reset_expires_at = now() - interval '1 minute' WHERE id = $2",
     [hash(randomUUID()), used.id]);
-  await db.query('UPDATE email_verifications SET expires_at = now() WHERE user_id = $1', [used.id]);
+  await db.query("UPDATE email_verifications SET expires_at = now() - interval '1 minute' WHERE user_id = $1", [used.id]);
   const oldRefresh = session.headers.getSetCookie().find(c => c.startsWith('refresh_token=')).split(';')[0].split('=')[1];
-  await db.query('UPDATE refresh_tokens SET expires_at = now() WHERE token = $1', [hash(oldRefresh)]);
+  await db.query("UPDATE refresh_tokens SET expires_at = now() - interval '1 minute' WHERE token = $1", [hash(oldRefresh)]);
   assert.equal(await cleanupService.cleanExpiredUnverifiedAccounts(), 0);
 
   env.EMAIL_VERIFICATION_REQUIRED = true;
