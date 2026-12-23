@@ -49,7 +49,11 @@ es nulo y valida el total antes de comprometer stock y comisiones.
 
 1. Respaldá la base y probá la restauración en un entorno aislado. Pausá las
    escrituras y la emisión de enlaces durante el cambio.
-2. Aplicá en orden los scripts SQL `add-distributor-price.sql`,
+2. Comprobá que los importes admitan centavos. Si la instalación antigua
+   todavía usa enteros, probá primero `scripts/migrate-money-columns.sql`
+   sobre la copia restaurada. Revisá además `sale_details.subtotal`.
+   Comprobá los vínculos de personal con el procedimiento de abajo.
+   Aplicá en orden los scripts SQL `add-distributor-price.sql`,
    `add-auth-recovery.sql` y `harden-email-verification.sql` en `scripts/`.
    El último vincula solicitudes heredadas válidas con su cuenta y sustituye
    los tokens legibles por sus hashes. La versión anterior no reconoce esos hashes.
@@ -62,3 +66,27 @@ es nulo y valida el total antes de comprometer stock y comisiones.
    altas pendientes marcadas explícitamente, sin actividad ni perfil, tras
    siete días con verificación obligatoria. Las cuentas previas se conservan.
    Configurá acceso, rotación y retención de la salida estándar en el proveedor.
+
+## Conciliación opcional de distribuidores
+
+El script `scripts/link-verified-distributors.sql` devuelve los conteos de
+fichas aptas y vinculadas. Sin un número aprobado solo contabiliza. Requiere
+una cuenta activa, rol de distribuidor, verificación de perfil y correo, DNI
+y correo coincidentes, vínculo ausente en ambos lados y correspondencia única.
+Nunca cambia roles ni reemplaza una asociación existente.
+
+En una ventana de mantenimiento, revisá los candidatos con el responsable
+antes de habilitar cualquier vínculo. El siguiente ejemplo de psql se ejecuta
+desde el repositorio y solo cuenta los candidatos por defecto. Para aplicar,
+el responsable debe fijar el número autorizado con `SET LOCAL
+garrsys.approved_distributor_count` dentro de la misma transacción antes de
+incluir el archivo. Verificá el resultado antes de confirmar. Si el número de
+coincidencias difiere del aprobado, el script no vincula ninguna ficha.
+
+```sql
+BEGIN;
+SET LOCAL lock_timeout = '3s';
+LOCK TABLE users, persons, distributors IN SHARE ROW EXCLUSIVE MODE;
+\i scripts/link-verified-distributors.sql
+ROLLBACK;
+```
