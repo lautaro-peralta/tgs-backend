@@ -44,8 +44,8 @@ const emailVerificationController = new EmailVerificationController();
  *                 description: Email address to verify
  *                 example: "thomas.shelby@shelbyltd.co.uk"
  *     responses:
- *       200:
- *         description: Verification email sent successfully
+ *       201:
+ *         description: Email verification requested
  *         content:
  *           application/json:
  *             schema:
@@ -84,8 +84,6 @@ emailVerificationRouter.post(
  *         application/json:
  *           schema:
  *             type: object
- *             required:
- *               - email
  *             properties:
  *               email:
  *                 type: string
@@ -114,7 +112,7 @@ emailVerificationRouter.post(
 emailVerificationRouter.post(
   '/resend',
   authMiddleware,
-  validateWithSchema({ body: resendEmailVerificationSchema }),
+  validateWithSchema({ body: resendEmailVerificationSchema.partial() }),
   emailVerificationController.resendVerification
 );
 
@@ -141,7 +139,7 @@ emailVerificationRouter.post(
  *                 example: "polly.gray@shelbyltd.co.uk"
  *     responses:
  *       200:
- *         description: Verification email resent successfully
+ *         description: Request accepted for eligible unverified accounts
  *         content:
  *           application/json:
  *             schema:
@@ -152,11 +150,9 @@ emailVerificationRouter.post(
  *                   example: true
  *                 message:
  *                   type: string
- *                   example: "Verification email resent to unverified user"
+ *                   example: "If the account needs verification, an email will be sent"
  *       400:
- *         description: Invalid email or user not found
- *       404:
- *         description: User not found or already verified
+ *         description: Invalid account identifier
  */
 emailVerificationRouter.post(
   '/resend-unverified',
@@ -215,7 +211,9 @@ emailVerificationRouter.get(
  *   get:
  *     tags: [Email Verification]
  *     summary: Get email verification status
- *     description: Checks the verification status for a given email address
+ *     description: Checks the signed-in user's email verification status
+ *     security:
+ *       - cookieAuth: []
  *     parameters:
  *       - in: path
  *         name: email
@@ -256,6 +254,7 @@ emailVerificationRouter.get(
  */
 emailVerificationRouter.get(
   '/status/:email',
+  authMiddleware,
   validateWithSchema({ params: emailParamSchema }),
   emailVerificationController.getVerificationStatus
 );

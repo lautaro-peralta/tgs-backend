@@ -17,6 +17,7 @@ import { Role } from '../auth/user/user.entity.js';
 // ============================================================================
 export const saleRouter = Router();
 const saleController = new SaleController();
+const canReadSales = rolesMiddleware([Role.ADMIN, Role.DISTRIBUTOR, Role.PARTNER, Role.AUTHORITY]);
 
 // ──────────────────────────────────────────────────────────────────────────
 // ROUTES
@@ -28,7 +29,7 @@ const saleController = new SaleController();
  *   get:
  *     tags: [Sales]
  *     summary: Get all sales
- *     description: Retrieves a complete list of all sales (Admin only)
+ *     description: Retrieves sales within the caller’s authorized scope
  *     security:
  *       - cookieAuth: []
  *     responses:
@@ -42,7 +43,7 @@ const saleController = new SaleController();
 saleRouter.get(
   '/',
   authMiddleware,
-  rolesMiddleware([Role.ADMIN, Role.DISTRIBUTOR, Role.PARTNER, Role.AUTHORITY]),
+  canReadSales,
   saleController.getAllSales
 );
 
@@ -52,7 +53,7 @@ saleRouter.get(
  *   get:
  *     tags: [Sales]
  *     summary: Search sales
- *     description: Search for sales by different criteria
+ *     description: Search sales within the caller’s authorized scope
  *     security:
  *       - cookieAuth: []
  *     parameters:
@@ -61,13 +62,21 @@ saleRouter.get(
  *         schema:
  *           type: string
  *         description: Search query
+ *       - in: query
+ *         name: by
+ *         schema:
+ *           type: string
+ *           enum: [client, distributor, zone]
+ *         description: Required when q is supplied
  *     responses:
  *       200:
  *         description: Matching sales found
  *       401:
  *         description: Not authenticated
+ *       403:
+ *         description: Insufficient permissions
  */
-saleRouter.get('/search', authMiddleware, rolesMiddleware([Role.ADMIN, Role.DISTRIBUTOR, Role.PARTNER, Role.AUTHORITY]), saleController.searchSales);
+saleRouter.get('/search', authMiddleware, canReadSales, saleController.searchSales);
 
 /**
  * @swagger
@@ -98,7 +107,7 @@ saleRouter.get(
  *   get:
  *     tags: [Sales]
  *     summary: Get sales summary
- *     description: Get a summary of sales by date for charts and analytics (Admin only)
+ *     description: Get daily totals within the caller’s authorized scope
  *     security:
  *       - cookieAuth: []
  *     responses:
@@ -112,7 +121,7 @@ saleRouter.get(
 saleRouter.get(
   '/summary',
   authMiddleware,
-  rolesMiddleware([Role.ADMIN, Role.DISTRIBUTOR, Role.PARTNER, Role.AUTHORITY]),
+  canReadSales,
   saleController.getSalesSummary
 );
 
@@ -122,7 +131,7 @@ saleRouter.get(
  *   get:
  *     tags: [Sales]
  *     summary: Get sale by ID
- *     description: Retrieves a single sale by its ID (Admin only)
+ *     description: Retrieves a single sale within the caller’s authorized scope
  *     security:
  *       - cookieAuth: []
  *     parameters:
@@ -146,7 +155,7 @@ saleRouter.get(
 saleRouter.get(
   '/:id',
   authMiddleware,
-  rolesMiddleware([Role.ADMIN, Role.DISTRIBUTOR, Role.PARTNER, Role.AUTHORITY]),
+  canReadSales,
   saleController.getOneSaleById
 );
 
@@ -165,33 +174,44 @@ saleRouter.get(
  *         application/json:
  *           schema:
  *             type: object
- *             required:
- *               - clientDni
- *               - productId
- *               - quantity
+ *             required: [detail, details]
+ *             oneOf:
+ *               - required: [distributorId]
+ *               - required: [distributorDni]
  *             properties:
  *               clientDni:
  *                 type: string
- *                 example: "12345678"
- *               productId:
- *                 type: integer
- *                 example: 1
- *               quantity:
- *                 type: integer
- *                 minimum: 1
- *                 example: 5
+ *                 description: Defaults to the authenticated buyer. Only administrators and the assigned distributor can sell on behalf of a client.
  *               distributorId:
- *                 type: integer
- *                 example: 1
+ *                 type: string
+ *                 format: uuid
+ *                 description: Public ID of the distributor in the catalog
+ *               distributorDni:
+ *                 type: string
+ *                 description: Alternative identifier for legacy clients
+ *               detail:
+ *                 type: string
+ *               details:
+ *                 type: array
+ *                 minItems: 1
+ *                 maxItems: 50
+ *                 items:
+ *                   type: object
+ *                   required: [productId, quantity]
+ *                   properties:
+ *                     productId: { type: integer, minimum: 1 }
+ *                     quantity: { type: integer, minimum: 1, maximum: 1000 }
  *     responses:
  *       201:
  *         description: Sale created successfully
  *       400:
- *         description: Invalid data or insufficient stock
+ *         description: Invalid input, unavailable offer, insufficient stock or amount above 1,000,000
  *       401:
  *         description: Not authenticated
+ *       403:
+ *         description: Profile incomplete, account unverified or sale on behalf of another buyer denied
  *       404:
- *         description: Client or product not found
+ *         description: Distributor not found
  */
 saleRouter.post(
   '/',
@@ -223,8 +243,11 @@ saleRouter.post(
  *           schema:
  *             type: object
  *             properties:
- *               distributorId:
- *                 type: integer
+ *               distributorDni:
+ *                 type: string
+ *               authorityDni:
+ *                 type: string
+ *                 nullable: true
  *     responses:
  *       200:
  *         description: Sale updated successfully

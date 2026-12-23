@@ -1,5 +1,9 @@
 # Configuración de Entorno - TGS Backend
 
+## Requisitos de producción
+
+El proveedor inyecta las variables de producción. Usá un origen HTTPS sin ruta ni barra final para `FRONTEND_URL` e incluilo en `ALLOWED_ORIGINS`. Cada origen de la lista debe ser HTTPS, sin comodines. Habilitá `EMAIL_VERIFICATION_REQUIRED`, `ENABLE_SECURITY_HEADERS` y `ENABLE_RATE_LIMITING`. Los booleanos solo aceptan true, false, 1 y 0. Configurá el remitente antes de habilitar altas. La API exige una cadena TLS de confianza para PostgreSQL y permite una CA privada en `DB_SSL_CA`.
+
 ## Índice
 - [Variables de Entorno](#variables-de-entorno)
 - [Archivos de Configuración](#archivos-de-configuración)
@@ -31,7 +35,6 @@ Las variables de entorno son **valores de configuración** que se cargan al inic
 ```
 TGS-Backend/
 ├── .env.development      # Configuración de desarrollo (local)
-├── .env.production       # Configuración de producción
 └── .env.test             # Configuración para tests (opcional)
 ```
 
@@ -43,7 +46,7 @@ TGS-Backend/
 // src/config/env.ts
 
 // 1. Se carga el archivo según NODE_ENV
-config({ path: `.env.${process.env.NODE_ENV ?? 'development'}` });
+if (process.env.NODE_ENV !== 'production') config({ path: `.env.${process.env.NODE_ENV ?? 'development'}` });
 
 // 2. Se validan con Zod (errores si faltan variables requeridas)
 const envSchema = z.object({ ... });
@@ -59,7 +62,7 @@ export const env = envSchema.parse(process.env);
 │ 1. NODE_ENV determina qué archivo cargar           │
 │                                                      │
 │    NODE_ENV=development → .env.development          │
-│    NODE_ENV=production  → .env.production           │
+│    NODE_ENV=production  → entorno del proveedor           │
 └────────────────┬────────────────────────────────────┘
                  │
                  ▼

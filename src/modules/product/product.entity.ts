@@ -146,7 +146,7 @@ export class Product extends BaseObjectEntity {
    *
    * @returns {object} The product DTO.
    */
-  toDTO() {
+  toDTO(includeDistributorDni = false) {
     return {
       id: this.id,
       description: this.description,
@@ -163,7 +163,8 @@ export class Product extends BaseObjectEntity {
         : undefined,
       distributors: this.distributors.isInitialized()
         ? this.distributors.getItems().map(d => ({
-            dni: d.dni,
+            publicId: d.id,
+            ...(includeDistributorDni ? { dni: d.dni } : {}),
             name: d.name,
             price: this.offers.isInitialized()
               ? this.offers.getItems().find((o) => o.distributor === d)?.price ?? this.price

@@ -1,9 +1,10 @@
+import { LockMode, UniqueConstraintViolationException } from '@mikro-orm/core';
 // ============================================================================
 // IMPORTS - Dependencies
 // ============================================================================
 import { Request, Response, NextFunction } from 'express';
 import argon2 from 'argon2';
-import jwt from 'jsonwebtoken';
+import { randomUUID } from 'node:crypto';
 
 // ============================================================================
 // IMPORTS - Internal modules
@@ -15,9 +16,9 @@ import { registerSchema } from './auth.schema.js';
 import { ResponseUtil } from '../../shared/utils/response.util.js';
 import logger from '../../shared/utils/logger.js';
 import { env } from '../../config/env.js';
-import crypto from 'crypto';
+import { clearSessionCookies, hashToken, issueSession, setSessionCookies } from './auth.session.js';
 import { EmailVerification } from './emailVerification/emailVerification.entity.js';
-import { emailService } from '../../shared/services/email.service.js';
+import { deliverVerification } from './emailVerification/emailVerification.delivery.js';
 
 // ============================================================================
 // AUTHENTICATION CONTROLLER
@@ -58,178 +59,52 @@ export class AuthController {
    */
   async register(req: Request, res: Response, next: NextFunction) {
     const em = orm.em.fork();
-
+    const { username, email, password } = registerSchema.parse(req.body);
     try {
-      // ────────────────────────────────────────────────────────────────────
-      // Validate request data
-      // ────────────────────────────────────────────────────────────────────
-      const validatedData = registerSchema.parse(req.body);
-      const { username, email, password } = validatedData;
+      const existing = await em.findOne(User, { $or: [{ username }, { email }] });
+      if (existing?.username === username) {
+        return ResponseUtil.conflict(res, 'Username is already registered', 'username');
+      }
+      if (existing) return ResponseUtil.conflict(res, 'Email is already registered', 'email');
 
-      // We will capture data from the transaction block
-      const { emailVerificationData, newUserId } = await em.transactional(async (txEm) => {
-        // ────────────────────────────────────────────────────────────────────
-        // Check for duplicate username
-        // ────────────────────────────────────────────────────────────────────
-        const existingUsername = await txEm.findOne(User, { username });
-        if (existingUsername) {
-          throw new Error('USERNAME_ALREADY_REGISTERED');
-        }
+      const user = new User(username, email, await argon2.hash(password), [Role.USER]);
+      user.registrationPending = env.EMAIL_VERIFICATION_REQUIRED;
+      const verification = user.registrationPending ? EmailVerification.issue(user) : null;
+      await em.transactional(async tx => {
+        tx.persist(user);
+        if (verification) tx.persist(verification.record);
+      });
 
-        // ────────────────────────────────────────────────────────────────────
-        // Check for duplicate email with smart reclaim logic
-        // ────────────────────────────────────────────────────────────────────
-        const existingEmail = await txEm.findOne(User, { email });
-        if (existingEmail) {
-          // If email is already verified, it's truly taken
-          if (existingEmail.emailVerified) {
-            throw new Error('EMAIL_ALREADY_REGISTERED');
-          }
-
-          // Email exists but is not verified - silently reclaim it by deleting old account
-          const accountAge = Date.now() - existingEmail.createdAt.getTime();
-
-          logger.warn({
-            email,
-            oldUserId: existingEmail.id,
-            accountAge: Math.floor(accountAge / 1000 / 60 / 60) + ' hours',
-            oldUsername: existingEmail.username
-          }, 'Reclaiming email from unverified account');
-
-          try {
-            // Delete old email verifications first
-            await txEm.nativeDelete(EmailVerification, { email });
-
-            // Delete old user account (and related BasePersonEntity if exists)
-            txEm.remove(existingEmail);
-
-            logger.info({
-              email,
-              oldUserId: existingEmail.id
-            }, 'Successfully reclaimed email from unverified account');
-          } catch (error: any) {
-            logger.error({
-              err: error,
-              email,
-              oldUserId: existingEmail.id
-            }, 'Failed to delete old unverified account');
-            throw new Error('FAILED_TO_RECLAIM_EMAIL');
-          }
-        }
-
-        // ────────────────────────────────────────────────────────────────────
-        // Hash password securely with Argon2
-        // ────────────────────────────────────────────────────────────────────
-        const hashedPassword = await argon2.hash(password);
-
-        // ────────────────────────────────────────────────────────────────────
-        // Create user entity with default CLIENT role
-        // ────────────────────────────────────────────────────────────────────
-        const newUser = new User(
-          username,
-          email,
-          hashedPassword,
-          [Role.USER]
-        );
-
-        txEm.persist(newUser);
-
-        // ────────────────────────────────────────────────────────────────────
-        // Email verification preparation
-        // ────────────────────────────────────────────────────────────────────
-        let txEmailVerificationData: { token: string } | null = null;
-        let txNewUserId: string = '';
-
-        if (env.EMAIL_VERIFICATION_REQUIRED) {
-          try {
-            const emailVerification = new EmailVerification(email);
-            txEm.persist(emailVerification);
-            
-            await txEm.flush();
-            
-            txEmailVerificationData = { token: emailVerification.token };
-            txNewUserId = newUser.id;
-          } catch (verificationError) {
-             throw new Error('EMAIL_VERIFICATION_CREATION_FAILED');
-          }
-        } else {
-           await txEm.flush();
-           txNewUserId = newUser.id;
-        }
-
-        return { emailVerificationData: txEmailVerificationData, newUserId: txNewUserId };
-      }); // End of transactional block
-
-      // ────────────────────────────────────────────────────────────────────
-      // Dispatch emails (post-commit)
-      // ────────────────────────────────────────────────────────────────────
-      if (env.EMAIL_VERIFICATION_REQUIRED && emailVerificationData) {
-        try {
-          // Send verification email
-          const emailSent = await emailService.sendVerificationEmail(
-            email,
-            emailVerificationData.token,
-            username // Use username as temporary name
-          );
-
-          if (emailSent) {
-            logger.info({ userId: newUserId!, email }, 'Email verification sent automatically after registration');
-          } else {
-            logger.warn({ userId: newUserId!, email }, 'Failed to send verification email after registration');
-          }
-
-          return ResponseUtil.created(res, 'User created successfully. Please check your email to verify your account.', {
-            id: newUserId!,
-            username,
-            email,
-            roles: [Role.USER],
-            emailVerified: false,
-            verificationRequired: true,
-            verificationEmailSent: emailSent,
-            // (Note: expiresAt is no longer readily available since we didn't fetch it back, but it's fine to omit or compute)
-          });
-        } catch (emailErr) {
-          logger.error({ err: emailErr, userId: newUserId!, email }, 'Failed to dispatch email after transaction commit');
-          return ResponseUtil.created(res, 'User created successfully. Please request email verification manually.', {
-            id: newUserId!,
-            username,
-            email,
-            roles: [Role.USER],
-            emailVerified: false,
-            verificationRequired: true,
-            verificationEmailSent: false,
-            message: 'Please request email verification manually from your profile',
-          });
-        }
-      } else {
-        // DEMO MODE
-        logger.info({ userId: newUserId!, email, mode: 'demo' }, 'User created in demo mode - email verification is optional');
+      const account = {
+        id: user.id,
+        username,
+        email,
+        roles: user.roles,
+        emailVerified: false,
+        verificationRequired: user.registrationPending,
+      };
+      if (!verification) {
         return ResponseUtil.created(res, 'User created successfully (demo mode - email verification optional)', {
-          id: newUserId!,
-          username,
-          email,
-          roles: [Role.USER],
-          emailVerified: false,
-          verificationRequired: false,
+          ...account,
           mode: 'demo',
           message: 'You can verify your email later if needed',
         });
       }
 
-    } catch (error: any) {
-      if (error.message === 'USERNAME_ALREADY_REGISTERED') {
-         return ResponseUtil.conflict(res, 'Username is already registered', 'username');
-      }
-      if (error.message === 'EMAIL_ALREADY_REGISTERED') {
-         return ResponseUtil.conflict(res, 'Email is already registered', 'email');
-      }
-      if (error.message === 'FAILED_TO_RECLAIM_EMAIL') {
-         return ResponseUtil.internalError(res, 'Failed to process registration. Please contact support.');
-      }
-      if (error.message === 'EMAIL_VERIFICATION_CREATION_FAILED') {
-         logger.error({ err: error }, 'Failed to create email verification after registration');
-         // We must inform the client that we didn't complete even the user creation properly if this threw inside tx
-         return ResponseUtil.internalError(res, 'Failed to process registration.');
+      const emailSent = await deliverVerification(verification, username).catch(() => {
+        logger.warn('Cannot clear undelivered registration link');
+        return false;
+      });
+      return ResponseUtil.created(res, emailSent
+        ? 'User created successfully. Please check your email to verify your account.'
+        : 'User created successfully. Please request a new verification email.', {
+        ...account,
+        verificationEmailSent: emailSent,
+      });
+    } catch (error) {
+      // The unique constraints arbitrate concurrent registrations.
+      if (error instanceof UniqueConstraintViolationException) {
+        return ResponseUtil.conflict(res, 'Username or email is already registered');
       }
       next(error);
     }
@@ -277,7 +152,7 @@ export class AuthController {
         ]
       }, { populate: ['person'] }); // toDTO() reports the personal data
 
-      if (!user || !(await argon2.verify(user.password, password))) {
+      if (!user?.isActive || !(await argon2.verify(user.password, password))) {
         return ResponseUtil.unauthorized(res, 'Invalid credentials');
       }
 
@@ -285,11 +160,7 @@ export class AuthController {
       // Verify that email is verified (if enabled)
       // ────────────────────────────────────────────────────────────────────
       if (env.EMAIL_VERIFICATION_REQUIRED && !user.emailVerified) {
-        logger.warn({
-          userId: user.id,
-          email: user.email
-        }, 'User attempted login without email verification');
-
+        logger.warn('Email verification required for login');
         return res.status(403).json({
           message: 'Email verification required. Please check your email and verify your account before logging in.',
           errors: [
@@ -304,60 +175,25 @@ export class AuthController {
         });
       }
 
-      // ────────────────────────────────────────────────────────────────────
-      // Update last login timestamp
-      // ────────────────────────────────────────────────────────────────────
-      user.lastLoginAt = new Date();
-      await em.flush();
+      const session = await em.fork().transactional(async tx => {
+        const current = await tx.findOne(User, { id: user.id, isActive: true }, {
+          lockMode: LockMode.PESSIMISTIC_WRITE,
+        });
+        if (!current || current.password !== user.password ||
+            (env.EMAIL_VERIFICATION_REQUIRED && !current.emailVerified)) return null;
 
-      // ────────────────────────────────────────────────────────────────────
-      // Generate JWT access token (short-lived)
-      // ────────────────────────────────────────────────────────────────────
-      const accessToken = jwt.sign(
-        { id: user.id, roles: user.roles },
-        env.JWT_SECRET,
-        { expiresIn: '15m' } // 15 minutes
-      );
-
-      // ────────────────────────────────────────────────────────────────────
-      // Generate refresh token (long-lived)
-      // ────────────────────────────────────────────────────────────────────
-      const refreshTokenString = crypto.randomBytes(64).toString('hex');
-      const hashedRefreshToken = crypto.createHash('sha256').update(refreshTokenString).digest('hex');
-
-      // Store refresh token in database
-      const refreshToken = em.create(RefreshToken, {
-        token: hashedRefreshToken,
-        user: user as any,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
-        ipAddress: req.ip,
-        userAgent: req.get('User-Agent'),
-        createdAt: new Date(),
-        isRevoked: false,
+        current.registrationPending = false;
+        current.lastLoginAt = new Date();
+        await tx.populate(current, ['person']);
+        return { ...issueSession(tx, req, current, randomUUID()), user: current.toDTO() };
       });
+      if (!session) return ResponseUtil.unauthorized(res, 'Invalid credentials');
 
-      await em.persistAndFlush(refreshToken);
-
-      // ────────────────────────────────────────────────────────────────────
-      // Set secure HTTP-only cookies and return user data
-      // ────────────────────────────────────────────────────────────────────
-      res
-        .cookie('access_token', accessToken, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'strict',
-          maxAge: 1000 * 60 * 15, // 15 minutes
-        })
-        .cookie('refresh_token', refreshTokenString, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'strict',
-          maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
-        })
+      setSessionCookies(res, session)
         .json({
           success: true,
           message: 'Login successful',
-          data: user.toDTO(),
+          data: session.user,
           meta: {
             timestamp: new Date().toISOString(),
             statusCode: 200,
@@ -387,43 +223,26 @@ export class AuthController {
    * @example
    * POST /api/auth/logout
    */
-  async logout(req: Request, res: Response) {
-    const em = orm.em.fork();
-
+  async logout(req: Request, res: Response, next: NextFunction) {
     try {
-      const refreshTokenString = req.cookies.refresh_token;
+      const refreshToken = req.cookies.refresh_token;
+      if (typeof refreshToken === 'string') {
+        await orm.em.fork().transactional(async tx => {
+          const token = await tx.findOne(RefreshToken, { token: hashToken(refreshToken) });
+          if (!token) return;
 
-      if (refreshTokenString) {
-        // Find and revoke the exact matching token (O(1) lookup instead of O(N) Argon2)
-        const hashedToken = crypto.createHash('sha256').update(refreshTokenString).digest('hex');
-        const token = await em.findOne(RefreshToken, { token: hashedToken });
-        
-        if (token) {
-          token.revoke();
-          await em.flush();
-        }
-      }
-
-      res
-        .clearCookie('access_token')
-        .clearCookie('refresh_token')
-        .json({
-          success: true,
-          message: 'Logout successful',
-          meta: {
-            timestamp: new Date().toISOString(),
-            statusCode: 200,
-          },
+          // Refresh and password reset take the same lock before changing sessions.
+          await tx.findOne(User, token.user.id, { lockMode: LockMode.PESSIMISTIC_WRITE });
+          await tx.nativeUpdate(RefreshToken, {
+            user: token.user.id,
+            isRevoked: false,
+            $or: [{ familyId: token.familyId ?? token.id }, { id: token.id }],
+          }, { isRevoked: true, revokedAt: new Date() });
         });
+      }
+      return clearSessionCookies(res).json({ success: true, message: 'Logout successful' });
     } catch (err) {
-      res.clearCookie('access_token').clearCookie('refresh_token').json({
-        success: true,
-        message: 'Logout successful',
-        meta: {
-          timestamp: new Date().toISOString(),
-          statusCode: 200,
-        },
-      });
+      next(err);
     }
   }
 
@@ -448,87 +267,40 @@ export class AuthController {
    * @example
    * POST /api/auth/refresh
    */
-  async refresh(req: Request, res: Response) {
-    const em = orm.em.fork();
-
+  async refresh(req: Request, res: Response, next: NextFunction) {
     try {
-      const refreshTokenString = req.cookies.refresh_token;
-
-      if (!refreshTokenString) {
+      const refreshToken = req.cookies.refresh_token;
+      if (typeof refreshToken !== 'string') {
         return ResponseUtil.unauthorized(res, 'Refresh token not found');
       }
 
-      // ────────────────────────────────────────────────────────────────────
-      // Find matching refresh token in database (O(1) SHA-256 lookup)
-      // ────────────────────────────────────────────────────────────────────
-      const hashedToken = crypto.createHash('sha256').update(refreshTokenString).digest('hex');
-      
-      const validToken = await em.findOne(
-        RefreshToken, 
-        { token: hashedToken }, 
-        { populate: ['user'] }
-      );
+      const hashedToken = hashToken(refreshToken);
+      const session = await orm.em.fork().transactional(async tx => {
+        const candidate = await tx.findOne(RefreshToken, { token: hashedToken });
+        if (!candidate) return null;
 
-      if (!validToken || !validToken.isActive()) {
-        return ResponseUtil.unauthorized(res, 'Invalid or expired refresh token');
-      }
-
-      // Access the user - with populate it's already loaded
-      const user = validToken.user as any;
-
-      // Generate new access token
-      const accessToken = jwt.sign(
-        { id: user.id, roles: user.roles },
-        env.JWT_SECRET,
-        { expiresIn: '15m' }
-      );
-
-      // Optional: Rotate refresh token for added security
-      const newRefreshTokenString = crypto.randomBytes(64).toString('hex');
-      const hashedNewRefreshToken = crypto.createHash('sha256').update(newRefreshTokenString).digest('hex');
-
-      // Revoke old token
-      validToken.revoke();
-
-      // Create new refresh token
-      const newRefreshToken = em.create(RefreshToken, {
-        token: hashedNewRefreshToken,
-        user: user as any,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        ipAddress: req.ip,
-        userAgent: req.get('User-Agent'),
-        createdAt: new Date(),
-        isRevoked: false,
-      });
-
-      await em.persistAndFlush(newRefreshToken);
-
-      // Set new cookies
-      res
-        .cookie('access_token', accessToken, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'strict',
-          maxAge: 1000 * 60 * 15, // 15 minutes
-        })
-        .cookie('refresh_token', newRefreshTokenString, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'strict',
-          maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
-        })
-        .json({
-          success: true,
-          message: 'Token refreshed successfully',
-          data: user.toDTO(),
-          meta: {
-            timestamp: new Date().toISOString(),
-            statusCode: 200,
-          },
+        const user = await tx.findOne(User, { id: candidate.user.id, isActive: true }, {
+          lockMode: LockMode.PESSIMISTIC_WRITE,
         });
+        if (!user || (env.EMAIL_VERIFICATION_REQUIRED && !user.emailVerified)) return null;
+
+        const token = await tx.findOne(RefreshToken, { id: candidate.id }, { refresh: true });
+        if (!token?.isActive()) return null;
+
+        token.revoke();
+        await tx.populate(user, ['person']);
+        return { ...issueSession(tx, req, user, token.familyId ?? token.id), user: user.toDTO() };
+      });
+      if (!session) return ResponseUtil.unauthorized(res, 'Invalid or expired refresh token');
+
+      return setSessionCookies(res, session).json({
+        success: true,
+        message: 'Token refreshed successfully',
+        data: session.user,
+        meta: { timestamp: new Date().toISOString(), statusCode: 200 },
+      });
     } catch (err) {
-      logger.error({ err }, 'Error refreshing token');
-      return ResponseUtil.internalError(res, 'Failed to refresh token', err);
+      next(err);
     }
   }
 }

@@ -2,10 +2,9 @@
 // USER VERIFICATION ENTITY - Entity for user verification requests
 // ============================================================================
 
-import { Entity, PrimaryKey, Property, ManyToOne, EntityDTO } from '@mikro-orm/core';
-import { BasePersonEntity } from '../../../shared/base.person.entity.js';
-import { v7 as uuidv7 } from 'uuid';
-import { nullable } from 'zod';
+import { Entity, PrimaryKey, Property } from '@mikro-orm/core';
+import { randomUUID } from 'node:crypto';
+import { hashToken } from '../token-hash.js';
 
 /**
  * Estados posibles de una solicitud de verificación de usuario
@@ -28,7 +27,8 @@ export class UserVerification {
   @PrimaryKey()
   id!: number;
 
-  @Property()
+  // Legacy non-null column. Manual review has no link or bearer credential.
+  @Property({ hidden: true })
   token: string;
 
   @Property()
@@ -56,23 +56,16 @@ export class UserVerification {
   updatedAt: Date = new Date();
 
   /**
-   * Crea una nueva solicitud de verificación de email
+   * Crea una nueva solicitud de revisión de perfil
    */
   constructor(email: string, expiresInHours: number = 24) {
-    this.token = this.generateSecureToken();
+    this.token = hashToken(randomUUID());
     this.email = email.toLowerCase().trim();
     this.expiresAt = new Date(Date.now() + (expiresInHours * 60 * 60 * 1000));
   }
 
   /**
-   * Genera un token seguro para verificación
-   */
-  private generateSecureToken(): string {
-    return uuidv7();
-  }
-
-  /**
-   * Verifica si el token es válido y no ha expirado
+   * Verifica si la solicitud está pendiente y no ha expirado
    */
   isValid(): boolean {
     return this.status === UserVerificationStatus.PENDING && this.expiresAt > new Date();
@@ -125,7 +118,6 @@ export class UserVerification {
   toDTO(): UserVerificationDTO {
     return {
       id: this.id,
-      token: this.token,
       email: this.email,
       status: this.status,
       expiresAt: this.expiresAt.toISOString(),
@@ -143,7 +135,6 @@ export class UserVerification {
  */
 export interface UserVerificationDTO {
   id: number;
-  token: string;
   email: string;
   status: UserVerificationStatus;
   expiresAt: string;

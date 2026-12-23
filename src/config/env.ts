@@ -11,15 +11,29 @@ if (nodeEnv !== 'production') {
 // Detect if running in Docker container
 const isDocker = process.env.DOCKER_CONTAINER === 'true';
 
-// Helper function to parse boolean strings correctly
-// z.coerce.boolean() converts ANY non-empty string to true, even 'false'
-// This function correctly handles 'true', 'false', '1', '0', etc.
-const parseBoolean = (value: string | undefined, defaultValue: boolean): boolean => {
-  if (value === undefined || value === '') return defaultValue;
-  return value.toLowerCase() === 'true' || value === '1';
-};
+// Let Zod reject typos instead of silently disabling security controls.
+function parseBoolean(value: unknown, defaultValue: boolean): unknown {
+  if (value === undefined) return defaultValue;
+  if (typeof value !== 'string') return value;
+  switch (value.trim().toLowerCase()) {
+    case 'true':
+    case '1': return true;
+    case 'false':
+    case '0': return false;
+    default: return value;
+  }
+}
 
-const envSchema = z.object({
+function httpsOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.origin === value && !url.hostname.includes('*');
+  } catch {
+    return false;
+  }
+}
+
+export const envSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'production', 'test'])
     .default('development'),
@@ -40,9 +54,9 @@ const envSchema = z.object({
 
   // Security Configuration
   ALLOWED_ORIGINS: z.string().default(isDocker ? 'http://localhost:3000,http://localhost:4200' : 'http://localhost:4200,http://localhost:3000'),
-  TRUST_PROXY: z.preprocess((val) => parseBoolean(val as string, isDocker), z.boolean()),
-  ENABLE_SECURITY_HEADERS: z.preprocess((val) => parseBoolean(val as string, true), z.boolean()),
-  ENABLE_RATE_LIMITING: z.preprocess((val) => parseBoolean(val as string, true), z.boolean()),
+  TRUST_PROXY: z.preprocess((val) => parseBoolean(val, isDocker), z.boolean()),
+  ENABLE_SECURITY_HEADERS: z.preprocess((val) => parseBoolean(val, true), z.boolean()),
+  ENABLE_RATE_LIMITING: z.preprocess((val) => parseBoolean(val, true), z.boolean()),
   SECURITY_LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('warn'),
 
   // Redis Configuration (Docker-aware)
@@ -52,7 +66,7 @@ const envSchema = z.object({
   REDIS_DB: z.coerce.number().default(0).optional(),
 
   // Redis availability flag
-  REDIS_ENABLED: z.preprocess((val) => parseBoolean(val as string, false), z.boolean()), // Disabled by default, enable explicitly
+  REDIS_ENABLED: z.preprocess((val) => parseBoolean(val, false), z.boolean()), // Disabled by default, enable explicitly
 
   // CORS Configuration
   CORS_MAX_AGE: z.coerce.number().default(86400), // 24 hours
@@ -60,7 +74,7 @@ const envSchema = z.object({
   // Email Service (SMTP) Configuration - Development with Mailtrap
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().optional(),
-  SMTP_SECURE: z.preprocess((val) => val !== undefined ? parseBoolean(val as string, false) : undefined, z.boolean().optional()),
+  SMTP_SECURE: z.preprocess((val) => val !== undefined ? parseBoolean(val, false) : undefined, z.boolean().optional()),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   SMTP_FROM: z.string().email().optional(),
@@ -72,12 +86,26 @@ const envSchema = z.object({
   // Frontend URL (for email links)
   FRONTEND_URL: z.url().optional(),
 
-  // Email verification requirement (can be disabled for development/demo)
+  // Optional only in development and automated tests
   // Note: Using z.boolean() instead of z.coerce.boolean() because coerce converts 'false' string to true
   EMAIL_VERIFICATION_REQUIRED: z.preprocess(
-    (val) => parseBoolean(val as string, true),
+    (val) => parseBoolean(val, true),
     z.boolean()
   ),
+}).superRefine((config, ctx) => {
+  if (config.NODE_ENV !== 'production') return;
+  const requireSetting = (key: string, message: string) =>
+    ctx.addIssue({ code: 'custom', path: [key], message });
+  for (const key of ['ENABLE_SECURITY_HEADERS', 'ENABLE_RATE_LIMITING', 'EMAIL_VERIFICATION_REQUIRED'] as const) {
+    if (!config[key]) requireSetting(key, 'Must be enabled in production');
+  }
+  const origins = config.ALLOWED_ORIGINS.split(',').map(origin => origin.trim());
+  if (!origins.every(httpsOrigin)) {
+    requireSetting('ALLOWED_ORIGINS', 'Use explicit HTTPS origins without paths or wildcards');
+  }
+  if (!config.FRONTEND_URL || !httpsOrigin(config.FRONTEND_URL) || !origins.includes(config.FRONTEND_URL)) {
+    requireSetting('FRONTEND_URL', 'Use an HTTPS origin from ALLOWED_ORIGINS');
+  }
 });
 
 export const env = envSchema.parse(process.env);

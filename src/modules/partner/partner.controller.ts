@@ -148,7 +148,7 @@ export class PartnerController {
             // Add PARTNER role if not already present
             if (!user.roles.includes(Role.PARTNER)) {
               user.roles.push(Role.PARTNER);
-              logger.info({ userId: user.id, dni }, 'Assigned PARTNER role to existing user');
+              logger.info({ userId: user.id }, 'Assigned PARTNER role to existing user');
             }
           }
         }
@@ -368,7 +368,7 @@ export class PartnerController {
         const user = await txEm.findOne(User, { person: { dni } });
         if (user && user.roles.includes(Role.PARTNER)) {
           user.roles = user.roles.filter(role => role !== Role.PARTNER);
-          logger.info({ userId: user.id, dni }, 'Removed PARTNER role from user');
+          logger.info({ userId: user.id }, 'Removed PARTNER role from user');
         }
 
         // ──────────────────────────────────────────────────────────────────────
@@ -428,7 +428,7 @@ export class PartnerController {
         const person = await em.findOne(BasePersonEntity, { dni: partner.dni });
 
         if (!person) {
-          logger.warn({ dni: partner.dni }, 'Partner has no associated person');
+          logger.warn('Partner has no associated person');
           notFound++;
           continue;
         }
@@ -436,7 +436,7 @@ export class PartnerController {
         const user = await em.findOne(User, { person: { dni: partner.dni } });
 
         if (!user) {
-          logger.warn({ dni: partner.dni }, 'Partner has no associated user');
+          logger.warn('Partner has no associated user');
           notFound++;
           continue;
         }
@@ -445,7 +445,7 @@ export class PartnerController {
         if (!user.roles.includes(Role.PARTNER)) {
           user.roles.push(Role.PARTNER);
           updated++;
-          logger.info({ userId: user.id, dni: partner.dni }, 'Assigned PARTNER role during migration');
+          logger.info({ userId: user.id }, 'Assigned PARTNER role during migration');
         } else {
           alreadyHasRole++;
         }

@@ -22,23 +22,26 @@ export const errorHandler = (
   // Log the error with basic context (avoid problematic properties)
   logger.error(
     {
-      err: error,
+      errorType: error.name,
       requestId,
-      url: req.url,
+      route: req.route?.path,
       method: req.method,
-      userAgent: req.get('User-Agent'),
-      ip: req.ip,
-      body: req.method !== 'GET' ? JSON.stringify(req.body) : undefined,
-      params: JSON.stringify(req.params),
-      // Avoid req.query which may be read-only
     },
-    `Error in ${req.method} ${req.url}`
+    `Error in ${req.method}`
   );
+
+  const parserError = error as Error & { type?: string };
+  if (parserError.type === 'entity.parse.failed') {
+    return res.status(400).json({ success: false, message: 'Invalid JSON', requestId });
+  }
+  if (parserError.type === 'entity.too.large') {
+    return res.status(413).json({ success: false, message: 'Request too large', requestId });
+  }
 
   // If not a custom error, convert it
   if (!(error instanceof AppError)) {
     const internalError = new InternalServerError(
-      error.message || 'Internal server error',
+      'Internal server error',
       error,
       requestId
     );
@@ -98,7 +101,7 @@ export const asyncErrorHandler = (fn: Function) => {
  */
 export const notFoundHandler = (req: Request, res: Response, next: NextFunction): void => {
   const error = new AppError(
-    `Route ${req.method} ${req.url} not found`,
+    'Route not found',
     404,
     true,
     undefined,
@@ -122,10 +125,9 @@ export const queryValidationErrorHandler = (
 
   logger.warn(
     {
-      errors,
+      count: errors.length,
       requestId,
-      url: req.url,
-      query: req.query,
+      route: req.route?.path,
     },
     'Query parameter validation failed'
   );
@@ -152,11 +154,10 @@ export const bodyValidationErrorHandler = (
 
   logger.warn(
     {
-      errors,
+      count: errors.length,
       requestId,
-      url: req.url,
+      route: req.route?.path,
       method: req.method,
-      body: req.body,
     },
     'Request body validation failed'
   );
@@ -183,9 +184,8 @@ export const authenticationErrorHandler = (
   logger.warn(
     {
       requestId,
-      url: req.url,
+      route: req.route?.path,
       method: req.method,
-      userAgent: req.get('User-Agent'),
     },
     'Authentication failed'
   );
@@ -216,7 +216,7 @@ export const authorizationErrorHandler = (
   logger.warn(
     {
       requestId,
-      url: req.url,
+      route: req.route?.path,
       method: req.method,
       requiredRole,
       user: (req as any).user,

@@ -694,33 +694,12 @@ export const validateBusinessRules = (
 
   switch (entityType) {
     case 'sale':
-      if (operation === 'create') {
-        // Business rule: Total sale amount cannot exceed reasonable limits
-        if (data.details) {
-          const totalAmount = data.details.reduce(
-            (sum: number, detail: any) => sum + (detail.quantity * (detail.price || 0)),
-            0
-          );
-
-          if (totalAmount > 1000000) { // $1M limit
-            errors.push({
-              field: 'details',
-              message: 'Total sale amount cannot exceed $1,000,000'
-            });
-          }
-        }
-
-        // Business rule: Cannot sell more than available stock
-        if (data.details) {
-          data.details.forEach((detail: any, index: number) => {
-            if (detail.quantity > 99999) { // Reasonable stock limit
-              errors.push({
-                field: `details[${index}].quantity`,
-                message: 'Quantity exceeds maximum allowed'
-              });
-            }
-          });
-        }
+      // Only the amount calculated from the locked catalog and validated quantities is authoritative.
+      if (operation === 'create' && (!Number.isFinite(data.saleAmount) || data.saleAmount < 0 || data.saleAmount > 1_000_000)) {
+        errors.push({
+          field: 'details',
+          message: 'Total sale amount must be between $0 and $1,000,000'
+        });
       }
       break;
 

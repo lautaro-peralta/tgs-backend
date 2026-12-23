@@ -16,9 +16,12 @@
  */
 
 import pg from 'pg';
+import argon2 from 'argon2';
+import { randomBytes } from 'node:crypto';
+import { writeFile, unlink } from 'node:fs/promises';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
+import { dirname, isAbsolute, join } from 'path';
 
 const { Client } = pg;
 
@@ -26,8 +29,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 // Configuración de la base de datos PostgreSQL
-// El host es fijo a propósito: el script vacía todas las tablas antes de cargar
-// los datos, así que nunca tiene que poder apuntar a una base remota.
+// Solo se admiten bases locales y nombres reservados para demostraciones.
 const DB_CONFIG = {
   host: 'localhost',
   port: Number(process.env.DB_PORT ?? 5432),
@@ -36,8 +38,21 @@ const DB_CONFIG = {
   database: process.env.DB_NAME ?? 'tpdesarrollo'
 };
 
+const [mode, credentialsPath] = process.argv.slice(2);
+const evaluation = mode === '--evaluation';
+const resetDemo = mode === '--reset-demo';
+const targetAllowed = evaluation
+  ? credentialsPath && isAbsolute(credentialsPath) && /^[a-z0-9_]+_evaluation$/.test(DB_CONFIG.database)
+  : (!mode || resetDemo) && DB_CONFIG.database === 'tpdesarrollo';
+if (process.env.NODE_ENV === 'production' || !targetAllowed) {
+  console.error('Uso: DB_NAME=garrsys_evaluation pnpm seed --evaluation /ruta/privada/credenciales.json');
+  process.exit(1);
+}
+
 async function loadTestData() {
   const client = new Client(DB_CONFIG);
+  let savedCredentials = false;
+  let committed = false;
 
   try {
     console.log('\n🔄 Conectando a PostgreSQL...');
@@ -52,10 +67,38 @@ async function loadTestData() {
     // Ejecutar el script SQL
     console.log('🚀 Cargando datos de prueba...\n');
     await client.query('BEGIN');
+    // Never truncate a target implicitly, even with an empty users table.
+    await client.query('LOCK TABLE users, products, zones IN ACCESS EXCLUSIVE MODE');
+    if (resetDemo) {
+      await client.query('TRUNCATE TABLE bribes, sale_details, sales, clandestine_agreements, monthly_reviews, consejos_shelby, strategic_decisions_socios, strategic_decisions, topics, distributors_products, distributors, clients, authorities, partners, admins, role_requests, user_verifications, email_verifications, refresh_tokens, users, persons, products, zones RESTART IDENTITY CASCADE');
+    } else {
+      const { rows: [state] } = await client.query(
+        'SELECT EXISTS (SELECT FROM users UNION ALL SELECT FROM products UNION ALL SELECT FROM zones) AS has_data',
+      );
+      if (state.has_data) throw new Error('La carga inicial requiere una base local vacía.');
+    }
     await client.query(sqlContent);
+    if (evaluation) {
+      const { rows } = await client.query('SELECT id, username, roles FROM users ORDER BY username');
+      const credentials = [];
+      for (const { id, username, roles } of rows) {
+        const password = `Aa1!${randomBytes(24).toString('base64url')}`;
+        await client.query('UPDATE users SET password = $1 WHERE id = $2', [
+          await argon2.hash(password), id,
+        ]);
+        credentials.push({ username, roles, password });
+      }
+      await writeFile(credentialsPath, JSON.stringify(credentials, null, 2), { mode: 0o600, flag: 'wx' });
+      savedCredentials = true;
+    }
     await client.query('COMMIT');
+    committed = true;
 
     console.log('✅ Datos de prueba cargados exitosamente!\n');
+    if (evaluation) {
+      console.log(`Credenciales individuales guardadas en ${credentialsPath}. Compartilas por un canal privado.`);
+      return;
+    }
 
     // Mostrar resumen
     const zones = await client.query('SELECT COUNT(*) as count FROM zones');
@@ -96,6 +139,8 @@ async function loadTestData() {
     console.log('   - insp.campbell, moss.officer, major.campbell, sgt.thorne, insp.davies\n');
 
   } catch (error) {
+    if (!committed) await client.query('ROLLBACK').catch(() => {});
+    if (savedCredentials && !committed) await unlink(credentialsPath);
     console.error('\n❌ Error al cargar datos de prueba:');
 
     if (error.code === 'ECONNREFUSED') {
@@ -112,19 +157,11 @@ async function loadTestData() {
       console.error('   Espera a que el backend cree las tablas, luego ejecuta este script.\n');
     } else if (error.code === '23505') {
       console.error('   ⚠️  Los datos ya existen en la base de datos (duplicate key).');
-      console.error('   ℹ️  Si querés recargar, primero borra los datos o recrea la BD:\n');
-      console.error('       cd infra');
-      console.error('       docker-compose down -v');
-      console.error('       docker-compose up -d');
-      console.error('       cd ../apps/backend');
-      console.error('       pnpm start:dev (espera que cree tablas)');
-      console.error('       node scripts/seed-test-data.mjs\n');
     } else {
-      console.error('   ', error.message);
-      console.error('\nStack trace:', error.stack);
+      console.error(error.code ?? error.message);
     }
 
-    process.exit(1);
+    process.exitCode = 1;
   } finally {
     await client.end();
   }

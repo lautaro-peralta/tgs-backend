@@ -182,7 +182,6 @@ export class AuthorityController {
       // ──────────────────────────────────────────────────────────────────────
       // Extract and validate data
       // ──────────────────────────────────────────────────────────────────────
-      logger.info({ data: res.locals.validated?.body }, '🔍 Data received');
       const { dni, name, email, address, phone, rank, zoneId, username, password } =
         res.locals.validated.body;
 
@@ -261,7 +260,7 @@ export class AuthorityController {
             // Add AUTHORITY role if not already present
             if (!user.roles.includes(Role.AUTHORITY)) {
               user.roles.push(Role.AUTHORITY);
-              logger.info({ userId: user.id, dni }, 'Assigned AUTHORITY role to existing user');
+              logger.info({ userId: user.id }, 'Assigned AUTHORITY role to existing user');
             }
           }
         }
@@ -592,7 +591,7 @@ export class AuthorityController {
         const user = await txEm.findOne(User, { person: { dni } });
         if (user && user.roles.includes(Role.AUTHORITY)) {
           user.roles = user.roles.filter(role => role !== Role.AUTHORITY);
-          logger.info({ userId: user.id, dni }, 'Removed AUTHORITY role from user');
+          logger.info({ userId: user.id }, 'Removed AUTHORITY role from user');
         }
 
         // ──────────────────────────────────────────────────────────────────────

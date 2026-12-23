@@ -36,9 +36,22 @@ type EmailConfig = z.infer<typeof emailConfigSchema>;
 export enum EmailTemplate {
   VERIFICATION = 'verification',
   WELCOME = 'welcome',
+  PROFILE_REVIEW = 'profile_review',
   PASSWORD_RESET = 'password_reset',
   ADMIN_NOTIFICATION = 'admin_notification',
   USER_VERIFICATION_REJECTED = 'user_verification_rejected',
+}
+
+const htmlEntities: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, char => htmlEntities[char]);
 }
 
 /**
@@ -92,9 +105,9 @@ export class EmailService {
           port: this.config.port,
           secure: this.config.secure,
           auth: this.config.auth,
-          tls: {
-            rejectUnauthorized: false, // For development
-          },
+          requireTLS: process.env.NODE_ENV === 'production' && !this.config.secure,
+          connectionTimeout: 10000,
+          socketTimeout: 20000,
         });
 
         // Verify connection (optional in development)
@@ -115,7 +128,7 @@ export class EmailService {
             logger.warn('Email service configured but verification failed (continuing in dev mode)');
             this.isEnabled = true; // Allow to continue in development
           } else {
-            logger.error({ err: verifyError }, 'Email service verification failed');
+            logger.error('Email service verification failed');
             this.isEnabled = false;
             throw verifyError; // Fail in production if cannot verify
           }
@@ -126,7 +139,7 @@ export class EmailService {
       }
 
     } catch (error) {
-      logger.error({ err: error }, 'Failed to initialize email service');
+      logger.error('Failed to initialize email service');
       this.isEnabled = false;
       
       // Only throw error in production
@@ -149,7 +162,7 @@ export class EmailService {
     }
   ): Promise<boolean> {
     if (!this.isEnabled) {
-      logger.warn({ to, template }, 'Email service not available');
+      logger.warn({ template }, 'Email service not available');
       return false;
     }
 
@@ -166,16 +179,14 @@ export class EmailService {
           subject,
           html: templateData.html,
           text: templateData.text,
+          ...((template === EmailTemplate.PASSWORD_RESET || template === EmailTemplate.VERIFICATION) && {
+            trackingSettings: { clickTracking: { enable: false, enableText: false } },
+          }),
         };
 
         await sgMail.send(msg);
 
-        logger.info({
-          to,
-          template,
-          subject,
-          provider: 'SendGrid',
-        }, 'Email sent successfully via SendGrid');
+        logger.info({ template, provider: 'SendGrid' }, 'Email sent successfully');
 
         return true;
 
@@ -189,29 +200,23 @@ export class EmailService {
           text: templateData.text, // Plain text version
         };
 
-        const result = await this.transporter.sendMail(mailOptions);
+        await this.transporter.sendMail(mailOptions);
 
-        logger.info({
-          to,
-          template,
-          subject,
-          messageId: result.messageId,
-          provider: 'SMTP',
-        }, 'Email sent successfully via SMTP');
+        logger.info({ template, provider: 'SMTP' }, 'Email sent successfully');
 
         return true;
 
       } else {
-        logger.error({ to, template }, 'No email provider available');
+        logger.error({ template }, 'No email provider available');
         return false;
       }
 
     } catch (error) {
-      logger.error({
-        err: error,
-        to,
-        template,
-      }, 'Failed to send email');
+      if (template === EmailTemplate.PASSWORD_RESET) {
+        logger.warn('Password recovery email delivery failed');
+        return false;
+      }
+      logger.error({ template }, 'Failed to send email');
 
       return false;
     }
@@ -230,9 +235,16 @@ export class EmailService {
     return this.sendEmail(email, EmailTemplate.VERIFICATION, {
       userName: userName || 'Usuario',
       verificationUrl,
-      token: verificationToken,
-      expiresIn: '15 minutes', // Updated from 24 hours
+      expiresIn: '15 minutos',
     });
+  }
+
+  async sendProfileReviewEmail(email: string): Promise<boolean> {
+    return this.sendEmail(email, EmailTemplate.PROFILE_REVIEW, {});
+  }
+
+  async sendPasswordResetEmail(email: string, link: string, expiresIn: number): Promise<boolean> {
+    return this.sendEmail(email, EmailTemplate.PASSWORD_RESET, { link, expiresIn });
   }
 
   /**
@@ -261,8 +273,8 @@ export class EmailService {
       userName,
       reason: reason || 'No se especificó un motivo',
       attemptsLeft: attemptsLeft ?? 0,
-      accountUrl: `${process.env.FRONTEND_URL || 'http://localhost:4200'}/account`,
-      supportEmail: process.env.SUPPORT_EMAIL || 'support@tgs-system.com',
+      accountUrl: `${process.env.FRONTEND_URL || 'http://localhost:4200'}/mi-cuenta`,
+      supportEmail: process.env.SUPPORT_EMAIL || 'thegarrisonsystem@gmail.com',
     });
   }
 
@@ -277,7 +289,7 @@ export class EmailService {
     return this.sendEmail(adminEmail, EmailTemplate.ADMIN_NOTIFICATION, {
       clientName,
       clientEmail,
-      adminPanelUrl: `${process.env.FRONTEND_URL || 'http://localhost:4200'}/admin/verifications`,
+      adminPanelUrl: `${process.env.FRONTEND_URL || 'http://localhost:4200'}/inbox`,
     }, {
       subject: `Nueva solicitud de verificación de email - ${clientName}`,
     });
@@ -293,6 +305,24 @@ export class EmailService {
     switch (template) {
       case EmailTemplate.VERIFICATION:
         return this.getVerificationTemplate(data);
+
+      case EmailTemplate.PROFILE_REVIEW: {
+        const text = 'Recibimos tu solicitud de verificación de perfil. Te avisaremos cuando termine la revisión.';
+        return {
+          subject: 'Solicitud de verificación de perfil de GarrSYS',
+          text,
+          html: `<p>${text}</p>`,
+        };
+      }
+
+      case EmailTemplate.PASSWORD_RESET: {
+        const { link, expiresIn } = data;
+        return {
+          subject: 'Restablecé tu contraseña de GarrSYS',
+          text: `Abrí este enlace para restablecer tu contraseña de GarrSYS: ${link}\n\nVence en ${expiresIn} minutos. Si no solicitaste este cambio, podés ignorar este correo.`,
+          html: `<p><a href="${escapeHtml(link)}">Restablecer contraseña de GarrSYS</a></p><p>El enlace vence en ${expiresIn} minutos. Si no solicitaste este cambio, podés ignorar este correo.</p>`,
+        };
+      }
 
       case EmailTemplate.WELCOME:
         return this.getWelcomeTemplate(data);
@@ -503,24 +533,24 @@ export class EmailService {
           </div>
 
           <div class="content">
-            <div class="greeting">¡Hola ${data.userName}!</div>
+            <div class="greeting">¡Hola ${escapeHtml(data.userName)}!</div>
 
             <p class="text">Gracias por registrarte en nuestro sistema. Para completar tu registro y acceder a todas las funcionalidades, necesitamos verificar tu dirección de email.</p>
 
             <p class="text">Haz clic en el siguiente botón para verificar tu email:</p>
 
             <div class="button-container">
-              <a href="${data.verificationUrl}" class="button">Verificar Email</a>
+              <a href="${escapeHtml(data.verificationUrl)}" class="button">Verificar Email</a>
             </div>
 
             <p class="important-title">Enlace de verificación:</p>
-            <div class="url-box">${data.verificationUrl}</div>
+            <div class="url-box">${escapeHtml(data.verificationUrl)}</div>
 
             <div class="divider"></div>
 
             <p class="important-title">Información importante:</p>
             <ul class="important-list">
-              <li><strong>Este enlace expirará en ${data.expiresIn}</strong></li>
+              <li><strong>Este enlace expirará en ${escapeHtml(data.expiresIn)}</strong></li>
               <li>No compartas este enlace con nadie</li>
               <li>Si no verificas tu cuenta en 7 días, será eliminada automáticamente</li>
             </ul>
@@ -800,7 +830,7 @@ export class EmailService {
           </div>
 
           <div class="content">
-            <div class="greeting">¡Hola ${data.userName}!</div>
+            <div class="greeting">¡Hola ${escapeHtml(data.userName)}!</div>
 
             <div class="success-message">
               <p>¡Felicitaciones! Tu cuenta ha sido verificada exitosamente y ya puedes acceder a todas las funcionalidades de GarrSYS.</p>
@@ -815,7 +845,7 @@ export class EmailService {
             </ul>
 
             <div class="button-container">
-              <a href="${data.loginUrl}" class="button">Iniciar Sesión</a>
+              <a href="${escapeHtml(data.loginUrl)}" class="button">Iniciar Sesión</a>
             </div>
 
             <div class="divider"></div>
@@ -1113,11 +1143,11 @@ export class EmailService {
             <div class="info-box">
               <div class="info-row">
                 <div class="info-label">Cliente:</div>
-                <div class="info-value">${data.clientName}</div>
+                <div class="info-value">${escapeHtml(data.clientName)}</div>
               </div>
               <div class="info-row">
                 <div class="info-label">Email:</div>
-                <div class="info-value">${data.clientEmail}</div>
+                <div class="info-value">${escapeHtml(data.clientEmail)}</div>
               </div>
               <div class="info-row">
                 <div class="info-label">Fecha:</div>
@@ -1128,7 +1158,7 @@ export class EmailService {
             <p class="text">Como administrador, puedes revisar y gestionar esta solicitud en el panel administrativo.</p>
 
             <div class="button-container">
-              <a href="${data.adminPanelUrl}" class="button">Revisar Solicitudes</a>
+              <a href="${escapeHtml(data.adminPanelUrl)}" class="button">Revisar Solicitudes</a>
             </div>
 
             <div class="divider"></div>
@@ -1136,8 +1166,7 @@ export class EmailService {
             <p class="important-title">Información importante:</p>
             <ul class="important-list">
               <li>El cliente ya tiene información personal registrada</li>
-              <li>La solicitud incluye un token de verificación único</li>
-              <li>El token expira en 24 horas</li>
+              <li>La solicitud requiere una revisión del perfil</li>
               <li>Se permiten máximo 3 intentos de verificación</li>
             </ul>
 
@@ -1432,13 +1461,13 @@ export class EmailService {
           </div>
 
           <div class="content">
-            <div class="greeting">Hola ${data.userName},</div>
+            <div class="greeting">Hola ${escapeHtml(data.userName)},</div>
 
             <p class="text">Lamentamos informarte que tu solicitud de verificación de usuario ha sido rechazada.</p>
 
             <div class="alert-box">
               <div class="alert-title">Motivo del rechazo:</div>
-              <div class="alert-text">${data.reason}</div>
+              <div class="alert-text">${escapeHtml(data.reason)}</div>
             </div>
 
             ${data.attemptsLeft > 0 ? `
@@ -1468,7 +1497,7 @@ export class EmailService {
 
             ${data.attemptsLeft > 0 ? `
             <div class="button-container">
-              <a href="${data.accountUrl}" class="button">Corregir Mi Información</a>
+              <a href="${escapeHtml(data.accountUrl)}" class="button">Corregir Mi Información</a>
             </div>
             ` : ''}
 
@@ -1484,7 +1513,7 @@ export class EmailService {
               <li>Contacta al soporte técnico si crees que esto es un error</li>
               <li>Revisa las políticas de verificación en nuestra plataforma</li>
               `}
-              <li>Si tienes dudas, contacta al equipo de soporte: ${data.supportEmail}</li>
+              <li>Si tienes dudas, contacta al equipo de soporte: ${escapeHtml(data.supportEmail)}</li>
             </ul>
 
             <div class="divider"></div>
